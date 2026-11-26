@@ -28,12 +28,20 @@ function apply(config, root) {
     });
   }
   config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
+  // memoryClass 'random' picks per call so a bot fleet doesn't all report the
+  // same memory tier (less fingerprintable); a fixed value is used verbatim.
+  const resolveMemory = () =>
+    config.memoryClass === 'random'
+      ? Math.random() < 0.5
+        ? 'high_memory'
+        : 'low_memory'
+      : config.memoryClass || 'low_memory';
   config.createHelloExtra = () =>
     Buffer.concat([
       license,
       Buffer.from(
         JSON.stringify({
-          features: [config.memoryClass || 'low_memory'],
+          features: [resolveMemory()],
           timestamp: Date.now(),
           connection: 'Keep-Alive',
           modificationIds: config.loginModificationIds || [],

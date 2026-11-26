@@ -115,7 +115,7 @@ async function probe({
   timeoutMs = 15000,
   keyVersion = 56,
   protocolVersion = 2,
-  contentHash = 'lilmuff1',
+  contentHash = require('crypto').randomBytes(5).toString('hex'),
 }) {
   const socket = new net.Socket();
   await new Promise((resolve, reject) => {
