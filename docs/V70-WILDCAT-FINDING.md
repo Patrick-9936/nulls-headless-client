@@ -83,3 +83,50 @@ app_process/dlopen, как `AndroidChallengeBridge`, либо в эмулято�
 138КБ скрипте, снять готовые `license`/`clientData` и тело `Login::encode`.
 Адрес `Login::encode` для v70 в native-bindings отсутствует (там v69 `0xf2bc3c`);
 его надо заново найти по vtable (getMessageType → `mov w0,#0x2775`).
+
+## 2026-11-26 — Gate confirmed empirically; wildcat-api reachable over HTTP
+
+Reversed the exact v70 `LoginMessage::encode` (RVA 0x104befc, 34 fields) and fixed
+two real bugs: accountId is a LogicLong (writeVInt hi/lo, not two Int32s — the old
+code desynced the whole body) and the +0x138 seed is a VInt = `apkSize^4330295`.
+Precomputed beforenm K for a fixed csk so the engine seal runs the fast ~3s
+stream+MAC path. ClientHello is now byte-identical (815) to the captured real one
+(real 599B license + high_memory + real modificationId).
+
+Result: ServerHello is received, but Login (10101) is closed by the server
+immediately across EVERY crypto framing (raw/snonce/hello/snonce_sk32/sk32/rnonce)
+and body profile. Rejection happens before login-content decode => a server-side
+gate on the connection's client_pk, not body/crypto. Both seal functions
+(0x8056ec engine's, and 0x805b88) share the same crypto core, so the seal choice
+is not the cause.
+
+### wildcat-api is reachable over HTTP (not HTTPS) from here
+URL template (from libwildcat strings):
+  http://wildcat-api.royalegame.win/v2/script/<pkg>/<version>/<build_type>?client_pk=<cpk_hex>
+  (https fallback host: wildcat-api.dnull.xyz)
+  build_type enum: release|debug|integration|prerelease|alpha|beta|nightly|release_candidate
+
+Working request:
+  GET /v2/script/daniillnull.nulls.brawlstars/70.877/release?client_pk=<cpk>
+  -> HTTP 200, 138555 bytes, header magic 00021d37, encrypted body.
+The script is PER-CPK (two cpks -> same size, same magic, different body).
+
+Fetching the script (registering the cpk) is NOT sufficient: login is still
+dropped. => the server requires the script to be EXECUTED so it produces a
+cpk-bound license/clientData token embedded in ClientHello. The static APK
+license fails because it is bound to a different cpk.
+
+### libwildcat architecture (v70, lib/arm64-v8a/libwildcat.so, 10685496 B)
+Frida-Gum (gum_interceptor, Interceptor, NativeFunction, Module/Memory) + QuickJS
+(JS_Eval/bigint) + OpenSSL (AES, blake2). Entry points:
+  Java_xyz_daniillnull_WildCat_meow / _meow_legacy   (JNI: game calls this to run)
+  wildcat_js_get_signed_script / _size               (returns the signed script)
+  wildcat_js_request                                 (native bridge: setLicense, clientData)
+  wildcat_release_blocking, wildcat_js_get_data_path
+
+### Next: execute the per-cpk script to get license/clientData for our cpk
+Options: (A) drive libwildcat natively via app_process/JNI (call meow, hook
+wildcat_js_request to capture setLicense/clientData); (B) decrypt the 00021d37
+script and run the QuickJS in a standalone VM with shimmed Gum APIs backed by
+libg; (C) emulate libwildcat in Unicorn. Then embed the produced license/clientData
+in ClientHello and retry login (all other pieces are in place).
