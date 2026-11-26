@@ -12,7 +12,14 @@ function sealWithV70Engine(config, csk, serverPk, body) {
   const py = config.pythonPath || process.env.PYTHON || 'python3';
   const env = { ...process.env };
   if (config.libg64Path) env.LIBG64_PATH = config.libg64Path;
-  const out = execFileSync(py, [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex')], {
+  // Fast path: a precomputed beforenm key K (config.v70K) lets us run the
+  // stream+MAC seal only (~3s) instead of deriving K inline (~60s), which would
+  // block past the server's ServerHello session window. K is valid only for the
+  // matching fixed csk (config.v70CskHex).
+  const argv = config.v70K
+    ? [path.join(engineDir, 'engine_cli.py'), 'sealk', csk.toString('hex'), serverPk.toString('hex'), config.v70K, body.toString('hex')]
+    : [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex')];
+  const out = execFileSync(py, argv, {
     env,
     maxBuffer: 1 << 20,
     timeout: config.v70EngineTimeoutMs || 120000,
@@ -84,7 +91,10 @@ module.exports = class ModernCrypto {
           ? Native19
           : V3;
     this.serverPublicKey = parseKey(config.serverPublicKeyHex);
-    this.clientPrivateKey = crypto.randomBytes(32);
+    // A fixed ephemeral csk lets us reuse a precomputed beforenm key K so the
+    // ~60s derive runs offline instead of blocking the login send. The server
+    // only needs the matching cpk inside the envelope, so a pinned csk is fine.
+    this.clientPrivateKey = config.v70CskHex ? Buffer.from(config.v70CskHex, 'hex') : crypto.randomBytes(32);
     this.clientPublicKey = this.primitives.scalarMultBase(this.clientPrivateKey);
     this.established = false;
   }
@@ -148,10 +158,20 @@ module.exports = class ModernCrypto {
       //   'hello'  — [ServerHello][clientNonce][body]
       if (this.config.cryptoMode === 'v70-engine' || this.config.useV70Engine) {
         const shape = this.config.v70Plaintext || 'raw';
+        const snonce = this.sessionKey || Buffer.alloc(0); // 24-byte ServerHello nonce
+        // 32-byte client session key for the Pepper session (crypto_secretbox key
+        // for subsequent messages). Pinned when v70SessionKeyHex is set so a run
+        // is reproducible; otherwise random.
+        this.clientSessionKey = this.config.v70SessionKeyHex
+          ? Buffer.from(this.config.v70SessionKeyHex, 'hex')
+          : crypto.randomBytes(32);
         let plain;
         if (shape === 'native') plain = Buffer.concat([writeVInt(body.length), body, this.sendNonce.bytes()]);
-        else if (shape === 'hello')
-          plain = Buffer.concat([this.sessionKey || Buffer.alloc(0), this.sendNonce.bytes(), body]);
+        else if (shape === 'hello') plain = Buffer.concat([snonce, this.sendNonce.bytes(), body]);
+        else if (shape === 'snonce') plain = Buffer.concat([snonce, body]);
+        else if (shape === 'snonce_sk32') plain = Buffer.concat([snonce, this.clientSessionKey, body]);
+        else if (shape === 'sk32') plain = Buffer.concat([this.clientSessionKey, body]);
+        else if (shape === 'rnonce') plain = Buffer.concat([this.sendNonce.bytes(), body]);
         else plain = body;
         const envelope = sealWithV70Engine(this.config, this.clientPrivateKey, this.serverPublicKey, plain);
         // envelope already includes cpk; nothing to prepend.

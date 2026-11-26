@@ -26,8 +26,12 @@ module.exports = class LoginMessage {
     if (c.loginBodyProfile === 'libwire') return this.encodeLibWire();
     const legacy = c.loginBodyProfile === 'legacy69';
 
-    this.ByteStream.writeInt(a.hi || 0);
-    this.ByteStream.writeInt(a.lo || 0);
+    // field #1 +0xb8 is a LogicLong (accountId) serialized by its own encode
+    // (RVA 0x5a6a7c): writeVInt(high) then writeVInt(low) — NOT two fixed
+    // Int32s. Writing Int32s here emitted 8 bytes where the server decodes 2
+    // VInts, shifting every following field and desyncing the whole body.
+    this.ByteStream.writeVInt(a.hi || 0);
+    this.ByteStream.writeVInt(a.lo || 0);
     this.ByteStream.writeOptionalString(a.passToken || a.token || null);
     this.ByteStream.writeInt(c.clientMajor ?? c.major);
     // Brawl Login::encode at RVA 0xf29d44 writes a literal 1 here.
@@ -53,9 +57,11 @@ module.exports = class LoginMessage {
     this.ByteStream.writeBoolean(true);
     this.ByteStream.writeOptionalString(a.openDeviceId ?? null); // +0x130
     this.ByteStream.writeInt(c.loginConnectionValue ?? 1448); // +0x13c: not yet recovered
-    // +0x138 seed: native copies the appStore global (one-byte VInt, 2 on a
-    // Play build); v69 used the license-derived loginClientSeed.
-    this.ByteStream.writeVInt(legacy ? (c.loginClientSeed ?? 0) : (c.loginSeed ?? 2));
+    // +0x138 seed: written as a VInt (RVA 0x622418). Wildcat patches this field
+    // to `apkSize ^ 4330295` (v69 make_139: obj+0x138 = apkSize^4330295); the
+    // server recomputes it as an integrity check, so it must be the real value,
+    // not the placeholder 2.
+    this.ByteStream.writeVInt(c.loginClientSeed ?? ((c.apkSize ^ 4330295) | 0));
     this.ByteStream.writeRequiredString(`${c.clientMajor ?? c.major}.${c.clientBuild ?? c.build}`); // +0xd0
     this.ByteStream.writeRequiredString(''); // +0x148
     this.ByteStream.writeRequiredString(''); // +0x158

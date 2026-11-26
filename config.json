@@ -59,10 +59,14 @@
   "defaultAge": null,
   "appPackage": "daniillnull.nulls.brawlstars",
   "apkSize": 1360688785,
-  "clientLicensePath": "client-license.bin",
+  "clientLicensePath": "client-license.bin.v70real",
+  "memoryClass": "high_memory",
+  "loginModificationIds": ["abe6b38d-b241-5100-b3eb-f543e0f3829f"],
   "androidId": "9e4854e16d9cb977",
   "loginContentFp": "invalid_files_content_update",
   "loginSeed": 2,
   "libg64Path": "/data/data/com.termux/files/home/libg64.so",
-  "v70Plaintext": "hello"
+  "v70Plaintext": "hello",
+  "v70CskHex": "1111111111111111111111111111111111111111111111111111111111111111",
+  "v70K": "309e42a94ecce03f419d7dae44f8b1740502331b5edc025edc20ec8f93a06b8f"
 }

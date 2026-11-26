@@ -36,7 +36,7 @@ function apply(config, root) {
           features: [config.memoryClass || 'low_memory'],
           timestamp: Date.now(),
           connection: 'Keep-Alive',
-          modificationIds: [],
+          modificationIds: config.loginModificationIds || [],
         }) + '\0',
       ),
     ]);

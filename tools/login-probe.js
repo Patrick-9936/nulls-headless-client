@@ -78,7 +78,7 @@ global.Debugger = verbose
     }
   : { info() {}, warn() {}, error() {} };
 
-const baseConfig = { ...Store.read(path.join(ROOT, 'config.json')), clientLicensePath: 'client-license.bin' };
+const baseConfig = { ...Store.read(path.join(ROOT, 'config.json')) };
 
 function loadAccount(file) {
   const a = file ? Store.read(path.resolve(file), { hi: 0, lo: 0 }) : { hi: 0, lo: 0 };
