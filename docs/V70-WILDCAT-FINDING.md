@@ -130,3 +130,37 @@ wildcat_js_request to capture setLicense/clientData); (B) decrypt the 00021d37
 script and run the QuickJS in a standalone VM with shimmed Gum APIs backed by
 libg; (C) emulate libwildcat in Unicorn. Then embed the produced license/clientData
 in ClientHello and retry login (all other pieces are in place).
+
+## 2026-11-26 (cont.) — License is STATIC; the gate is clientData
+
+Compared the 599B license blob embedded in ClientHello across two real captures
+with DIFFERENT client_pks (3106.. and 38BE..): the 599 bytes are BYTE-IDENTICAL
+(and equal to client-license.bin.v70real). => the license is static per-version,
+NOT cpk-bound. Our ClientHello license is already correct, so ClientHello is not
+the blocker.
+
+From the v69 decompiled wildcat script (make_112 / make_115), the script reads
+base.apk (apkSize = its SEEK_END size = 1360688785, matches config) and produces
+{license, clientData, apkSize}:
+- license   = the raw 599B blob (what ClientHello carries; static).
+- clientData = JSON.parse( nacl.box.open(ct, nonce, pk, SK) ) where the blob is
+    [0:32]=ephemeral pk, [32:56]=nonce(24), [56:58]=u16 LE ct length,
+    [58:58+len]=crypto_box ciphertext; SK = a hardcoded module secret key
+    (make_0 refs[16]). Standard tweetnacl box.open.
+
+clientData belongs in the LOGIN body byte-array field at obj +0x170 (field #25,
+writeBytes / writeOptionalByteArray). Our client currently sends null there,
+which is almost certainly why every login is dropped after ServerHello.
+
+### Concrete remaining task (no full script execution needed if SK is static)
+1. Recover the hardcoded box secret key SK (make_0 refs[16]) — it is in the
+   constant pool, not a plain literal in the readable JS; check
+   bs-new-epoch.reconstructed.js / wildcat-bytecode / wildcat-functions.json,
+   or decrypt+inspect the v70 script (it is fetchable per-cpk over HTTP).
+2. clientData = JSON.parse(nacl.box.open(blob[58:58+len], blob[32:56],
+   blob[0:32], SK)) using client-license.bin.v70real as the blob.
+3. Set LoginMessage field #25 (+0x170) = the clientData bytes (likely the JSON
+   UTF-8, or a re-serialized form) instead of null; retry login.
+If SK or the format differs in v70, fall back to executing the fetched 138KB
+script via libwildcat (Java_xyz_daniillnull_WildCat_meow, JNI, app_process) and
+capture setLicense/clientData from wildcat_js_request.
