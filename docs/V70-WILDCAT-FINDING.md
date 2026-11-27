@@ -192,3 +192,25 @@ Option B: recover the v70 script-decrypt (custom primitives from libg: stream
 0x830028, mac 0x8262c0; key derived from csk + wildcat server key), decrypt the
 138555B script to QuickJS bytecode, read the module secret + clientData blob, and
 reproduce make_115 (nacl.box.open of the 599B blob) in Node.
+
+## 2026-11-27 — Native execution entry fully mapped (worker ABI)
+
+libwildcat is a Rust lib (Frida-Gum + QuickJS + OpenSSL), NO JNI_OnLoad (Gum
+init runs via .init_array / lazily inside the worker). meow is a thin wrapper:
+  Java_..._meow(JNIEnv,jobject, A,B,C,D jstrings)
+    -> GetStringUTFChars each (A..D)
+    -> ret = worker 0x56e304(A,B,C,D)      // 4× char*, returns char* (JSON)
+    -> NewStringUTF(ret); ReleaseStringUTFChars; return jstring
+The worker 0x56e304(arg1,arg2,arg3,arg4) (debug-named arg1..arg4) returns a
+STATUS json: {"ok":bool,"details":s,"error_code_primary":i,"error_code_fallback":i,
+"error_code_cache":i}. The license/clientData are NOT in the return — the running
+script delivers them via wildcat_js_request (exported) into globals at
+~0xa3c428/0xa3c430; the host reads them back.
+
+=> 0x56e304 is callable natively (4 C strings, no JVM). A harness: dlopen
+libg64.so then libwildcat.so (runs .init_array), resolve worker = base + 0x56e304
+(base via dladdr of exported wildcat_js_request), call it with the 4 args (the
+cpk/package/version/data-path config — exact order still to pin from 0x56ffc4),
+and intercept wildcat_js_request to capture setLicense/clientData. Risks: Gum
+self-instrumentation/anti-debug, Rust panics, needs a writable data dir and
+network (HTTP wildcat-api works). This is a real native build, not a quick step.
