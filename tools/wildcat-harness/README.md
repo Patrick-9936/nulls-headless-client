@@ -25,3 +25,28 @@ heavy EGL/fmod/libscid deps) and the encode to be driven. That is the remaining
 work to obtain clientData for the login body field +0x170.
 
 Build: clang run.c -o run -ldl   (offsets are specific to THIS libwildcat build)
+
+## Update: full headless platform assembled on-device (arm64)
+- libg.so ALSO loads headless once the game's own libs are provided:
+  extract `lib/arm64-v8a/*.so` from base.apk (world-readable) into ./glibs, then
+  LD_LIBRARY_PATH=./glibs:/system/lib64. Deps: libscid_sdk, libfmod, libfmodstudio,
+  libsentry[-android], libc++_shared (all in the APK); libEGL/GLESv3 from /system.
+- combo.c: dlopen libg.so + libwildcat.so, then worker(cpk,pkg,ver,release) -> ok:true.
+  So the wildcat script can now find libg to install its Gum interceptors.
+
+NOTE: Codespace/Actions do NOT help here — these are arm64 Android .so files; the
+phone is native arm64 and is the correct environment. x86 CI would need qemu + an
+Android runtime (harder).
+
+## Reassessment of the login gate
+- Crypto is correct for login: the encrypt fn (0xbbee68) picks seal 0x8056ec when
+  the session is NOT established (login) vs 0x805b88 (session, extra key arg x20).
+  The engine reproduces 0x8056ec, so login crypto is right.
+- The "clientData -> login +0x170" hypothesis is now doubtful: the real 284B body
+  vs our 239B fresh-reg body is ~45B, explainable by a real passToken + longer
+  device ids, not a large injected blob. +0x170 may be empty in real logins too.
+- Next definitive step (platform ready): run the wildcat worker with libg loaded
+  so the script installs its interceptors, then drive libg's own LoginMessage::encode
+  (0x104befc) / ClientHello::encode and diff the output with vs without the
+  interceptor to see EXACTLY what wildcat injects into the login — resolving the
+  gate empirically instead of by hypothesis.
