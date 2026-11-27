@@ -164,3 +164,31 @@ which is almost certainly why every login is dropped after ServerHello.
 If SK or the format differs in v70, fall back to executing the fetched 138KB
 script via libwildcat (Java_xyz_daniillnull_WildCat_meow, JNI, app_process) and
 capture setLicense/clientData from wildcat_js_request.
+
+## 2026-11-27 — clientData is behind the v70 custom crypto; client is ready
+
+Verified the v69 module secret key ("zt" = make_0 refs[16]) does NOT decrypt the
+v70 599B blob (ctlen=195) with standard nacl.box_open — all candidate 32-byte
+constants fail. The v70 secret lives in the v70 script, which is itself encrypted
+with the v70 CUSTOM crypto (not standard NaCl): crypto_box_seal_open / box_open
+of the fetched 138555B script (magic 00021d37) with csk=0x11 all fail. So both the
+clientData key and the script are behind the same v70 wall.
+
+=> Obtaining clientData requires executing libwildcat (or reversing the custom
+script-decrypt). Everything else is done:
+- tools/wildcat-fetch.js: fetches the per-cpk script over HTTP (works).
+- LoginMessage field #25 (+0x170) now reads config.loginClientDataBase64 /
+  account.loginClientDataBase64 and writes it as the login byte array. Set this
+  to the base64 clientData and login should pass (all other pieces verified).
+
+### To get clientData (static, same for every cpk):
+Option A (native, this phone is arm64): app_process + a Java class
+`xyz.daniillnull.WildCat` declaring the native `meow`; System.load libwildcat.so
+(+ libg64.so); call meow(script, cpk, pkg, dataPath...) and capture the bytes the
+script passes to `wildcat_js_request` (setLicense / clientData). meow ABI:
+Java_xyz_daniillnull_WildCat_meow(JNIEnv, jobject, A,B,C,D) converts A..D via the
+JNI helper at libwildcat:0x571368.
+Option B: recover the v70 script-decrypt (custom primitives from libg: stream
+0x830028, mac 0x8262c0; key derived from csk + wildcat server key), decrypt the
+138555B script to QuickJS bytecode, read the module secret + clientData blob, and
+reproduce make_115 (nacl.box.open of the 599B blob) in Node.

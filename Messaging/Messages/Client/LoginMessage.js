@@ -70,10 +70,15 @@ module.exports = class LoginMessage {
     this.ByteStream.writeRequiredString(''); // +0x178
     this.ByteStream.writeRequiredString(''); // +0x188
     this.ByteStream.writeRequiredString(''); // +0x198
-    // +0x170 is a LogicCompressedString serialized as a nullable byte array.
-    this.ByteStream.writeOptionalByteArray(
-      a.loginCompressedBytesBase64 ? Buffer.from(a.loginCompressedBytesBase64, 'base64') : null,
-    );
+    // +0x170 nullable byte array = the wildcat `clientData` token (field #25,
+    // writeBytes 0x664080). This is the gate: the real client puts the
+    // script-produced clientData here; sending null is why 10101 is dropped.
+    // clientData is STATIC per version (derived by nacl.box.open of the static
+    // 599B license blob with the hardcoded v70 secret key — see
+    // docs/V70-WILDCAT-FINDING.md), so once obtained it is a fixed config value.
+    const clientData =
+      c.loginClientDataBase64 ?? a.loginClientDataBase64 ?? a.loginCompressedBytesBase64 ?? null;
+    this.ByteStream.writeOptionalByteArray(clientData ? Buffer.from(clientData, 'base64') : null);
     this.ByteStream.writeBoolean(false);
     this.ByteStream.writeRequiredString(''); // +0x1b0
     this.ByteStream.writeRequiredString(''); // +0x1c0
