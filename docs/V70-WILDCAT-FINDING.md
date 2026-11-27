@@ -245,3 +245,30 @@ libg and call encode (0x104befc) to capture the exact body, and/or call libg's s
 (0x8056ec caller 0xbbee68) to seal it — guaranteeing a login identical to the real
 client's, bypassing all JS-side reconstruction. This needs C++ object construction
 (the 34 fields at known offsets) but removes every remaining guess.
+
+## 2026-11-27 (final) — Server can't distinguish our login from garbage
+
+Discriminator test (tools/login-fasttest.js style): a random 311-byte Login and a
+correctly pre-sealed Login produce IDENTICAL server behaviour — ServerHello, then
+the socket closes ~150ms after Login with NO reply, for both. Also tested: real
+account (bot-1), all plaintext framings, instant vs delayed send, field#6 variants
+(fingerprint/empty/invalid). All identical.
+
+Interpretation: the server does not get far enough to tell a valid Login from
+garbage. Combined with: crypto is faithful (engine == libg seal 0x8056ec, embeds
+656AA5 = the real client key), ClientHello is accepted (ServerHello received),
+license is static+correct, wildcat does NOT patch LoginMessage::encode headless —
+the remaining explanation is a connection/cpk-level gate: the server only accepts a
+Login whose client_pk has completed the full in-game WildCat flow (the script runs
+inside the live game with libg, under the game's Java handler / Gum interceptors).
+Fetching the per-cpk script over HTTP is not enough; there is no HTTP POST-back, so
+the attestation is produced and consumed inside the game process.
+
+### Bottom line
+A headless login for an arbitrary fresh cpk is gated by WildCat attestation that is
+produced only by the full game runtime (libwildcat script + libg + the game's Java
+handler). We have PROVEN the pieces run headless on-device (libwildcat worker
+executes the per-cpk script: ok:true; libg loads with the APK libs), but wiring the
+complete attestation (Java handler `request(String):String` + Gum interceptors on
+libg driving a real login) is a full game-runtime reconstruction — the genuine
+remaining work, and large.
