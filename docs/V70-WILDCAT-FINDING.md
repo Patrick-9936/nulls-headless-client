@@ -408,3 +408,39 @@ cannot synthesize — the wildcat `clientData`/attestation at Login +0x170, newl
 required in v70 (v69 needed none), which depends on the live game runtime
 (natively-prepared gp_key + obfuscated signer). Crypto, body structure, server,
 host, license, nonce and replay are all now ruled out as the cause.
+
+## 2026-11-27 (cont.) — WildCat.meow runs headless in ART; login-sign is NOT in meow
+
+BREAKTHROUGH: the game's real anti-cheat entry Java_xyz_daniillnull_WildCat_meow
+runs headless in the device's ART (dalvikvm/app_process64), no root:
+  meow(dataPath, "daniillnull.nulls.brawlstars", "70.877", "release")
+    -> {"ok": true, "details":{"error_code_primary":0, ...}}
+Harness: tools/wildcat-art-runner/ (read-only dex via d8; game classes.dex for
+ModificationLoader; libg loaded from a lib/arm64 layout so the script's
+"(libgdir)/../../base.apk" resolves to the real apk).
+
+DEFINITIVE: a bare meow does NOT do the login work. Verified across: correct
+apk-relative layout, libg loaded from the REAL install path
+(/data/app/~~…/lib/arm64/libg.so, apk at ../../base.apk, all world-readable),
+process-name spoof via app_process --nice-name=daniillnull.nulls.brawlstars, and
+45 s waits. In every case:
+  - 0 libg .text patches (memory-vs-file diff of both r-xp segments) => NO hooks.
+  - no gp_key / prepared / libNBS module in any process map.
+  - no "WildcatProcessInvader" portal child forked.
+  - releaseBlocking fires with null; request() (setLicense/getHostnamePreference)
+    is NEVER called => the script bails before its main logic (the gp_key step).
+  - libwildcat uses raw syscalls (LD_PRELOAD openat sees the apk/libNBS/.so reads
+    not at all) — anti-interposition.
+
+make_138 symbol map confirms LoginMessage::encode RVA = 0x104befc (alt 0xe464e8),
+seed field = +0x138, and the gp_key is LOADED (e["0x88"][name]), not created by
+the script. make_139 "boxFix" = crypto_sign over the login, keyed by the
+fromSeed(gp_key) Ed25519 seed; the seed derivation (make_244/make_276) is
+control-flow-flattened AND atom-obfuscated.
+
+Conclusion: the login signature installs+fires only inside the full game login
+flow (libg/NTTitan), which a different-uid headless process can run meow from but
+cannot drive end-to-end without the game's native init (Context/assets) or
+defeating the anti-tamper. The only runtime-independent path left is extracting the
+gp_key seed from the apk's libNBS by reverse-engineering the obfuscated signer — a
+large RE task. The ART harness is the foundation for driving the login flow next.
