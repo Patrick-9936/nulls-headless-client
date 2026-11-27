@@ -67,6 +67,17 @@ def main(argv):
         print(env.hex())
         print("engine: cpk=%s mac=%s ctlen=%d" % (info["cpk"], info["mac"], len(body)), file=sys.stderr)
         return 0
+    if cmd == "sealn":
+        # Seal with a precomputed K AND an explicit 24-byte nonce (the
+        # per-connection ServerHello nonce), instead of blake2b(cpk||spk).
+        if len(argv) != 6:
+            print("usage: sealn <csk_hex32> <server_pk_hex32> <K_hex32> <nonce_hex24> <plaintext_hex>", file=sys.stderr); return 2
+        csk = bytes.fromhex(argv[1]); spk = bytes.fromhex(argv[2]); K = bytes.fromhex(argv[3])
+        nonce = bytes.fromhex(argv[4]); body = bytes.fromhex(argv[5]) if argv[5] else b""
+        env, info = engine.seal_login(csk, spk, body, K=K, nonce_override=nonce)
+        print(env.hex())
+        print("engine: cpk=%s nonce=%s mac=%s ctlen=%d" % (info["cpk"], info["nonce"], info["mac"], len(body)), file=sys.stderr)
+        return 0
     print("unknown command: %s" % cmd, file=sys.stderr)
     return 2
 

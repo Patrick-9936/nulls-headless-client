@@ -211,11 +211,18 @@ def _mac(ct, key32):
     return bytes(u.mem_read(out, 16))
 
 
-def seal_login(csk, server_pk, body, K=None):
+def seal_login(csk, server_pk, body, K=None, nonce_override=None):
     """Return (envelope, info). envelope = cpk || mac || ct, ready to be the
-    payload of the 10101 (Login) frame."""
+    payload of the 10101 (Login) frame. If nonce_override (24 bytes) is given it
+    replaces the internal blake2b(cpk||server_pk) nonce — used to seal against
+    the per-connection ServerHello nonce instead of the static derived one."""
     cpk = nb.crypto_scalarmult_base(csk)
-    nonce = hashlib.blake2b(cpk + server_pk, digest_size=24).digest()
+    if nonce_override is not None:
+        nonce = bytes(nonce_override)
+        if len(nonce) != 24:
+            raise ValueError("nonce_override must be 24 bytes, got %d" % len(nonce))
+    else:
+        nonce = hashlib.blake2b(cpk + server_pk, digest_size=24).digest()
     if K is None:
         K = derive_K(csk, server_pk)
         if K is None:

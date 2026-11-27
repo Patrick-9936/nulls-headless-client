@@ -373,3 +373,38 @@ Tests from these:
 Confirmed gate: per-session Ed25519 signature in the Login, keyed from a gp_key
 that only exists after the game's native "prepare+flatten+LSB-embed" of libNBS and
 is signed by control-flow-flattened script run under the game's Gum/JNI context.
+
+## 2026-11-27 — Reference client comparison + crypto/replay rulings (decisive)
+
+Compared against the live-verified reference client in /storage/emulated/0/nulls-tools/client:
+- Same server key (656AA5…); host nb.nullsproxy.com and brawl.server.dnull.xyz
+  behave identically (same backend). Host is not the gate.
+- Reference client crypto = `nulls-native19` (NullsCrypto.js): challengeResponse =
+  the echoed 24-byte ServerHello value; comment: "Verified against Null's 69.252:
+  Salsa19 … and NO official-game SDK attestation." So v69 logged in with NO
+  attestation and STANDARD (tweetnacl) crypto.
+- v70 changed the client crypto: libg's real seal is a CUSTOM box (engine
+  reproduces it; tweetnacl box/secretbox do NOT match it, and K is a custom-derived
+  key — no simple hash of X25519(sk,spk) reproduces it). Added engine `sealn`
+  (nonce override) to seal against the ServerHello nonce.
+
+Empirical rulings this session (all → silent close ~140ms, server gives no oracle):
+- Fresh unique license block: accepted at ClientHello, Login still dropped.
+- Login body content (null / rand64 / rand256 at +0x170): identical outcome.
+- Envelope nonce = snonce, blake2b(snonce|cpk|spk), blake2b(cpk|spk|snonce),
+  blake2b(snonce), blake2b(cpk|spk): all dropped.
+- Plaintext trailing 24 = snonce vs random: both dropped.
+- FRESH cpk/K (brand-new X25519 key, 6-min derive, never sent before): dropped.
+  => NOT cpk anti-replay; NOT a nonce/plaintext-shape problem.
+
+The reference client's V70-STATUS.md independently reached the same wall: server
+silently FINs every 10101 after one RTT, replaying the REAL client's captured
+login also fails, 32 body combinations / all layouts / both hosts / frame vers
+0–30 tried, and it concludes the only way forward is to capture the DECRYPTED
+login from the live client (needs runtime instrumentation = root/Frida).
+
+Convergent conclusion: the v70 gate is a content requirement the headless client
+cannot synthesize — the wildcat `clientData`/attestation at Login +0x170, newly
+required in v70 (v69 needed none), which depends on the live game runtime
+(natively-prepared gp_key + obfuscated signer). Crypto, body structure, server,
+host, license, nonce and replay are all now ruled out as the cause.
