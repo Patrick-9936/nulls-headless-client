@@ -272,3 +272,29 @@ executes the per-cpk script: ok:true; libg loads with the APK libs), but wiring 
 complete attestation (Java handler `request(String):String` + Gum interceptors on
 libg driving a real login) is a full game-runtime reconstruction — the genuine
 remaining work, and large.
+
+## 2026-11-27 — Conclusive: worker installs ZERO libg hooks
+
+hookdiff.c: snapshot libg's full executable region (20 MB), run the wildcat worker
+(with libg loaded), diff. Result: 0 changed bytes. So the script's top-level runs
+(ok:true) but installs NO Gum interceptors on libg. Also confirmed: meow_legacy ==
+worker(NULL, pkg, ver, build) — same single worker, no separate executor.
+
+Therefore attestation/hook-install is gated on the INTERACTIVE game runtime: the
+script talks to the game's Java handler (static `request(String):String`, class @
+libwildcat:0xf8f65; globals 0xa3c428=JavaVM, 0xa3c430=jclass) and is driven by the
+game (which answers the script's requests and calls the right triggers) before it
+installs hooks or emits a token. Login crypto is confirmed crypto_box 0x8056ec (cpk
+is in the envelope; secretbox 0x805b88 is for post-login session msgs).
+
+### Firm conclusion
+The 10101 gate is WildCat attestation that only the full game runtime produces: it
+requires the game's Java-side NTTitan `request()` protocol answering the script, not
+just running libwildcat + libg. Reproducing it headless = reverse-engineering and
+reimplementing that Java-side request/response protocol so the script completes —
+a distinct, large RE effort beyond the (already substantial) native work done here.
+
+PROVEN REUSABLE (tools/wildcat-harness): libwildcat runs headless; worker executes
+the per-cpk script; libg loads with APK libs; both run together; no libg patching
+occurs without the game's interactive handler. These remove all guesswork about
+WHERE the wall is.
