@@ -348,3 +348,28 @@ A working headless login requires BOTH:
 This is a large native+script RE project against a purpose-built anti-cheat, not
 an in-session finish. All structural unknowns are removed and the full tooling
 (headless exec, decompiler, readable-JS pipeline) is committed.
+
+## 2026-11-27 — vmprot source examined (libNBS.a.do, license.uuid); gate re-confirmed
+
+User-provided sources in /storage/emulated/0/nulls-tools/:
+- license.uuid = c65ace0e-6173-484c-ac04-9a093ff56270 (36B)
+- libNBS.a.do = 6-byte JPEG-disguise prefix (ff d8 ff fe 01 10) + an ET_DYN
+  aarch64 ELF (libNBS.so, 817009B, string "signature_strips"). But it is a
+  static-archive-derived ELF with NO usable .dynamic -> dlopen fails
+  (".dynamic section header was not found"). The "prepared flattened
+  gp_key_lsb.so" is a NATIVE custom transform of this (flatten + LSB-embed the
+  gp_key), loaded by the game's own loader, not a stock .so.
+- patch-license.js (prior work): randomizes client-license.bin payload after the
+  58-byte header; server does anti-replay on the license block.
+
+Tests from these:
+- A FRESH unique license block (header kept, payload randomized) was accepted at
+  ClientHello (ServerHello) but Login still closed ~147ms. => license anti-replay
+  is NOT the Login gate.
+- Preloading libNBS.so under the gp_key name fails to dlopen (no .dynamic); worker
+  still ok:true but installs NO libg hooks. => the signer needs the real prepared
+  gp_key module + the game-side trigger; neither exists headless.
+
+Confirmed gate: per-session Ed25519 signature in the Login, keyed from a gp_key
+that only exists after the game's native "prepare+flatten+LSB-embed" of libNBS and
+is signed by control-flow-flattened script run under the game's Gum/JNI context.
