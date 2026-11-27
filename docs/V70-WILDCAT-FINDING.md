@@ -298,3 +298,29 @@ PROVEN REUSABLE (tools/wildcat-harness): libwildcat runs headless; worker execut
 the per-cpk script; libg loads with APK libs; both run together; no libg patching
 occurs without the game's interactive handler. These remove all guesswork about
 WHERE the wall is.
+
+## 2026-11-27 — Full decompile achieved; attestation = runtime-keyed Ed25519 sign
+
+Decompiled all 540 functions of the v70 script (qjsdis.py + dumpfn.py). The login
+attestation path:
+- func[465] "seeds": reads brawl70.877armv8_prepared_flattened_gp_key_lsb.so via a
+  module object `0x88[filename]`, constructs a signer from it. The file is NOT on
+  disk and NOT a mapped file — its name is only a JS string in the script heap, so
+  the content is produced at runtime by the script's `0x88` resolver (prepared +
+  flattened + LSB-steganographic key material, ultimately from lib/vmprot/).
+- func[185]: ClientHello hook handler (reads field descriptors someBytesField@
+  ClientHelloMessage / someBytesLengthField@ClientHelloMessage, getMemory, offset
+  0x220), func[505]: config with clientData + login field 0x140, func[121]: the
+  crypto_sign + writeByteArray signer.
+
+=> The 10101 gate is a per-session Ed25519 signature whose key is generated from
+runtime-prepared file material (not a static constant). Reproducing it headlessly
+requires either (a) analyzing the obfuscated (minified + control-flow-flattened)
+decompiled logic AND replicating the gp_key preparation, or (b) running the full
+game runtime (libg + the game's Java request() handler + driving the login hook).
+
+### What is DONE and reusable
+- Working headless libwildcat execution (worker runs the per-cpk script).
+- Working QuickJS BC-2 decompiler for the v70 script (all 540 funcs, atoms resolved).
+- Complete mechanism map of the attestation and its inputs.
+All structural unknowns removed; remaining work is the (large) reimplementation.
