@@ -324,3 +324,27 @@ game runtime (libg + the game's Java request() handler + driving the login hook)
 - Working QuickJS BC-2 decompiler for the v70 script (all 540 funcs, atoms resolved).
 - Complete mechanism map of the attestation and its inputs.
 All structural unknowns removed; remaining work is the (large) reimplementation.
+
+## 2026-11-27 — Attestation traced to root (reconstructed JS, make_464)
+
+Readable-JS trace of the login-hook setup (make_464):
+  e = <Gum-like API>;  e["0x88"] = Module accessor (by name/address string).
+  gpmod = e["0x88"]["brawl70.877armv8_prepared_flattened_gp_key_lsb.so"]; // loaded module
+  signer = new Signer(gpmod, "require", ["require","id"], ...);           // reads LSB key from module bytes
+  loginEnc = e["0x88"]["LoginMessage::encode"];                           // resolved native addr
+  ... Interceptor on loginEnc; handler crypto_sign + writeByteArray.
+
+=> The gp_key is the LSB-embedded key inside a LOADED module (the "prepared
+flattened" .so). That .so is produced by NATIVE game code from lib/vmprot/
+(libNBS.a.do) at startup and dlopen'd into the app's private dir — it is not
+present in a headless libwildcat run, so the signer setup no-ops (no hooks).
+
+### Definitive scope of the remaining work
+A working headless login requires BOTH:
+  (1) reversing the native game code that prepares+flattens the gp_key .so from
+      vmprot material (libg/libNBS), to regenerate the key from the APK, AND
+  (2) extracting the exact signed-message + target field from the obfuscated
+      (control-flow-flattened) script handlers.
+This is a large native+script RE project against a purpose-built anti-cheat, not
+an in-session finish. All structural unknowns are removed and the full tooling
+(headless exec, decompiler, readable-JS pipeline) is committed.
