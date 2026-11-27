@@ -214,3 +214,34 @@ cpk/package/version/data-path config — exact order still to pin from 0x56ffc4)
 and intercept wildcat_js_request to capture setLicense/clientData. Risks: Gum
 self-instrumentation/anti-debug, Rust panics, needs a writable data dir and
 network (HTTP wildcat-api works). This is a real native build, not a quick step.
+
+## 2026-11-27 (cont.) — Empirical eliminations; wildcat does NOT touch login encode
+
+Built tools/login-fasttest.js: pre-seals the login envelope OFFLINE (raw framing,
+nonce independent of ServerHello) and sends it 0ms after ServerHello, with frame
+parsing of the reply. Findings:
+- Timing is NOT the gate: instant login still closed ~150ms later (active reject,
+  not a window timeout).
+- Real account (bot-1, lo=280654299, 20-char token) also rejected (~159ms).
+- Login crypto target is correct: seal 0x8056ec embeds 656AA5 = serverPublicKeyHex
+  (the real client's key); server-open uses matching secret. Flag 0x150bab8 picks
+  0x8056ec (login/box) vs 0x805b88 (session/secretbox, extra key arg).
+- Wildcat does NOT hook libg LoginMessage::encode (0x104befc) in a headless run:
+  the encode prologue is byte-identical before vs after running the wildcat script
+  (hookchk.c). So the login body needs no wildcat injection; +0x170 is likely empty
+  in real logins too. The earlier clientData->+0x170 hypothesis is effectively ruled out.
+
+Net: ClientHello is accepted (ServerHello received), but Login (10101) is actively
+rejected within ~150ms across every framing (raw/snonce/hello/…), both accounts,
+instant or delayed. Crypto/hello/account/timing eliminated. Remaining unknown is the
+exact Login plaintext framing + body bytes vs the real client, which black-box
+probing can't resolve (the real login body is encrypted and undecryptable without
+the client's csk).
+
+### Definitive next step (platform is ready)
+Both libg.so and libwildcat.so load headless on-device (see wildcat-harness). Drive
+libg's OWN login path to get a byte-exact login: construct/populate a LoginMessage via
+libg and call encode (0x104befc) to capture the exact body, and/or call libg's seal
+(0x8056ec caller 0xbbee68) to seal it — guaranteeing a login identical to the real
+client's, bypassing all JS-side reconstruction. This needs C++ object construction
+(the 34 fields at known offsets) but removes every remaining guess.
