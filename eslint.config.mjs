@@ -74,7 +74,7 @@ export default [
   {
     // Frida-агент исполняется внутри чужого процесса: Process/Module/Interceptor
     // и прочие имена инжектирует сам gadget, а не require.
-    files: ['tools/container-agent.js'],
+    files: ['tools/container-agent.js', 'tools/v70-login-agent.js'],
     languageOptions: {
       globals: {
         Process: 'readonly',
