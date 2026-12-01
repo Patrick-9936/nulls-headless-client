@@ -28,29 +28,41 @@ function readString(buf, offset) {
 function parseLoginBody(buf) {
   let o = 0;
   const account = {};
-  account.hi = readInt(buf, o); o += 4;
-  account.lo = readInt(buf, o); o += 4;
-  const token = readString(buf, o); o = token.next;
+  account.hi = readInt(buf, o);
+  o += 4;
+  account.lo = readInt(buf, o);
+  o += 4;
+  const token = readString(buf, o);
+  o = token.next;
   account.passToken = token.value || null;
-  const major = readInt(buf, o); o += 4;
+  const major = readInt(buf, o);
+  o += 4;
   o += 4; // literal 1
-  const build = readInt(buf, o); o += 4;
-  const fp = readString(buf, o); o = fp.next;
-  const model = readString(buf, o); o = model.next;
+  const build = readInt(buf, o);
+  o += 4;
+  const fp = readString(buf, o);
+  o = fp.next;
+  const model = readString(buf, o);
+  o = model.next;
   account.deviceModel = model.value || null;
   o += 1; // flag
   o += 1; // vint 17
-  const locale = readString(buf, o); o = locale.next;
+  const locale = readString(buf, o);
+  o = locale.next;
   account.locale = locale.value || null;
-  const tag = readString(buf, o); o = tag.next;
+  const tag = readString(buf, o);
+  o = tag.next;
   o += 1; // flag
   o += 4; // data reference class
-  const androidId = readString(buf, o); o = androidId.next;
+  const androidId = readString(buf, o);
+  o = androidId.next;
   account.androidId = androidId.value || null;
   o += 1; // flag
-  const openDeviceId = readString(buf, o); o = openDeviceId.next;
+  const openDeviceId = readString(buf, o);
+  o = openDeviceId.next;
   account.openDeviceId = openDeviceId.value || '';
-  const connection = readInt(buf, o); o += 4;
+  const connection = readInt(buf, o);
+  o += 4;
 
   return {
     account,
@@ -79,9 +91,7 @@ function main() {
   const { account, meta } = parseLoginBody(buf);
 
   if (meta.consumed !== meta.total) {
-    console.error(
-      `warning: parsed ${meta.consumed} of ${meta.total} bytes — frame likely includes a tail block`,
-    );
+    console.error(`warning: parsed ${meta.consumed} of ${meta.total} bytes — frame likely includes a tail block`);
   }
 
   fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });

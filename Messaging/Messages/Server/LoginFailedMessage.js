@@ -3,9 +3,10 @@ const ByteStream = require('../../../DataStream/ByteStream');
 // Код ошибки входа -> что с этим делать. Сервер отдаёт только число, поэтому
 // без подсказки пользователь видит "login failed 8" и не понимает, что делать.
 const HINTS = {
-  8: 'the client build or its license block is stale: client-license.bin is bound to one '
-   + 'APK build and its size. Update to the latest release and re-cut the block '
-   + '(docs/APK-UPDATE.md).',
+  8:
+    'the client build or its license block is stale: client-license.bin is bound to one ' +
+    'APK build and its size. Update to the latest release and re-cut the block ' +
+    '(docs/APK-UPDATE.md).',
   9: 'the server replied with a redirect (ServerHost). The client does not follow it automatically.',
   10: 'the server rejected the session, usually after a duplicate login of the same account.',
 };
@@ -50,7 +51,9 @@ module.exports = class LoginFailedMessage {
     if (this.remaining.length) extra.push(`tail=${this.remaining.length}B`);
 
     this.hint = HINTS[this.errorCode] || '';
-    globalThis.Debugger?.error?.(`LoginFailed phase=${phase} error=${this.errorCode}${extra.length ? ' ' + extra.join(' ') : ''}`);
+    globalThis.Debugger?.error?.(
+      `LoginFailed phase=${phase} error=${this.errorCode}${extra.length ? ' ' + extra.join(' ') : ''}`,
+    );
     if (this.hint) globalThis.Debugger?.warn?.(`LoginFailed error=${this.errorCode}: ${this.hint}`);
 
     if (this.errorCode === 9 && this.serverHost && /stage\.brawlstarsgame\.com/i.test(this.serverHost)) {
@@ -81,8 +84,8 @@ module.exports = class LoginFailedMessage {
         globalThis.Debugger?.info?.('Saved fingerprint/version from server response.');
         if (serverVersion && serverVersion !== client) {
           globalThis.Debugger?.warn?.(
-            `LoginFailed version mismatch: server expects ${serverVersion}, this client sends ${client}. `
-            + 'Update the client before re-cutting the license block.',
+            `LoginFailed version mismatch: server expects ${serverVersion}, this client sends ${client}. ` +
+              'Update the client before re-cutting the license block.',
           );
         }
       } catch {

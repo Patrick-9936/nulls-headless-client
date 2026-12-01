@@ -31,15 +31,9 @@
     "serverHello": 20100,
     "loginFailed": 20103,
     "loginOk": 20104,
-    "loginOkCandidates": [
-      20104,
-      25220
-    ],
+    "loginOkCandidates": [20104, 25220],
     "ownHomeData": 24101,
-    "ownHomeCandidates": [
-      24101,
-      24180
-    ],
+    "ownHomeCandidates": [24101, 24180],
     "friendList": 20105,
     "friendListUpdate": 20106,
     "addFriendFailed": 20112,
@@ -69,11 +63,8 @@
   "v70Plaintext": "twononce",
   "loginAttestation": false,
   "loginAttestationVariant": "padrep",
-  "loginTrailerBase64": "Y6pRppsUbZuLzxowjHFAPU76rEEU963FxX2/t6xxCnsTX6/Lue87TFf4BTcQXV2/Ndit6P+BygaFxmQQsJw17hqDItBS0tYnB8aQEaauYxEVkhQfvZicrHtHzjNRqlV+5RRoq8K5qObnu+ZVoqNVqi4gZ/MPErsLEYKGXZnuWWJLzFYFuPHXMr9j/ZEAYy5jr+LYk+1QWWoZp3xocpiBwKJtJKvyxnlUJ/XqgOjFzgvQj1Dcqx85W2IpRxhZZRjnYabLQW0TNq39+HGXkdEBm/IpdrTiqGyfHx686eAd6J2QxxYrN+2tvPe2tn0zwY1x5HSnESRmlI4=",
   "loginConnectionValue": 1388,
   "loginTailPad": 0,
   "loginTailRandom": false,
-  "v70CskHex": "1b4a11b82a05f6aa433d6194d3e96e8c8edf4cf3d265019afa53dfe09de052e6",
-  "v70SealNonce": "none",
-  "v70K": "b42138b823c0a893b1f6ee7c1954e77775fab2679525b65ed361eb1126d93ac8"
+  "v70SealNonce": "none"
 }

@@ -82,7 +82,7 @@ module.exports = class ByteStream {
 
   writeVInt(a1) {
     a1 |= 0;
-    let v1 = ((a1 >> 25) & 0x40) | (a1 & 0x3f);
+    const v1 = ((a1 >> 25) & 0x40) | (a1 & 0x3f);
     let v2 = (a1 ^ (a1 >> 31)) >> 6;
     a1 >>= 6;
     if (v2 === 0) return this.writeByte(v1);

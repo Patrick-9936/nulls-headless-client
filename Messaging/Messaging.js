@@ -313,7 +313,9 @@ class Messaging {
           snonce.copy(challenge, 0, 0, Math.min(snonce.length, 32));
         }
         this.config.loginClientDataBase64 = encodeResponse(challenge).toString('base64');
-        Debugger.info(`attestation clientData=${this.config.loginClientDataBase64.slice(0, 24)}… snonce=${snonce.length}B`);
+        Debugger.info(
+          `attestation clientData=${this.config.loginClientDataBase64.slice(0, 24)}… snonce=${snonce.length}B`,
+        );
       } catch (error) {
         Debugger.error(`attestation failed: ${error.message}`);
       }
@@ -334,7 +336,10 @@ class Messaging {
     // body lives in the return value. Ignoring it dropped section 4 of the body:
     // the probe sent 60 bytes where the encoder produced 312.
     const encoded = m.encode();
-    global.Debugger && global.Debugger.info(`login profile=${this.config.loginBodyProfile} encoded=${Buffer.isBuffer(encoded)?encoded.length:'stream'} stream=${m.ByteStream.offset}`);
+    global.Debugger &&
+      global.Debugger.info(
+        `login profile=${this.config.loginBodyProfile} encoded=${Buffer.isBuffer(encoded) ? encoded.length : 'stream'} stream=${m.ByteStream.offset}`,
+      );
     this.send(this.config.packetIds.login, Buffer.isBuffer(encoded) ? encoded : m.ByteStream.getBytes());
   }
   onLoggedIn() {

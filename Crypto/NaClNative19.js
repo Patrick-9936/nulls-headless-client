@@ -7,27 +7,27 @@
   // Implementation derived from TweetNaCl version 20140427.
   // See for details: http://tweetnacl.cr.yp.to/
 
-  var u64 = function (h, l) {
+  const u64 = function (h, l) {
     this.hi = h | (0 >>> 0);
     this.lo = l | (0 >>> 0);
   };
-  var gf = function (init) {
-    var i,
+  const gf = function (init) {
+    let i,
       r = new Float64Array(16);
     if (init) for (i = 0; i < init.length; i++) r[i] = init[i];
     return r;
   };
 
   //  Pluggable, initialized in high-level API below.
-  var randombytes = function (/* x, n */) {
+  let randombytes = function (/* x, n */) {
     throw new Error('no PRNG');
   };
 
-  var _0 = new Uint8Array(16);
-  var _9 = new Uint8Array(32);
+  const _0 = new Uint8Array(16);
+  const _9 = new Uint8Array(32);
   _9[0] = 9;
 
-  var gf0 = gf(),
+  const gf0 = gf(),
     gf1 = gf([1]),
     _121665 = gf([0xdb41, 1]),
     D = gf([
@@ -56,20 +56,20 @@
   }
 
   function ld32(x, i) {
-    var u = x[i + 3] & 0xff;
+    let u = x[i + 3] & 0xff;
     u = (u << 8) | (x[i + 2] & 0xff);
     u = (u << 8) | (x[i + 1] & 0xff);
     return (u << 8) | (x[i + 0] & 0xff);
   }
 
   function dl64(x, i) {
-    var h = (x[i] << 24) | (x[i + 1] << 16) | (x[i + 2] << 8) | x[i + 3];
-    var l = (x[i + 4] << 24) | (x[i + 5] << 16) | (x[i + 6] << 8) | x[i + 7];
+    const h = (x[i] << 24) | (x[i + 1] << 16) | (x[i + 2] << 8) | x[i + 3];
+    const l = (x[i + 4] << 24) | (x[i + 5] << 16) | (x[i + 6] << 8) | x[i + 7];
     return new u64(h, l);
   }
 
   function st32(x, j, u) {
-    var i;
+    let i;
     for (i = 0; i < 4; i++) {
       x[j + i] = u & 255;
       u >>>= 8;
@@ -88,7 +88,7 @@
   }
 
   function vn(x, xi, y, yi, n) {
-    var i,
+    let i,
       d = 0;
     for (i = 0; i < n; i++) d |= x[xi + i] ^ y[yi + i];
     return (1 & ((d - 1) >>> 8)) - 1;
@@ -103,11 +103,11 @@
   }
 
   function core(out, inp, k, c, h) {
-    var w = new Uint32Array(16),
+    const w = new Uint32Array(16),
       x = new Uint32Array(16),
       y = new Uint32Array(16),
       t = new Uint32Array(4);
-    var i, j, m;
+    let i, j, m;
 
     for (i = 0; i < 4; i++) {
       x[5 * i] = ld32(c, 4 * i);
@@ -155,13 +155,13 @@
     return 0;
   }
 
-  var sigma = new Uint8Array([101, 120, 112, 97, 110, 100, 32, 51, 50, 45, 98, 121, 116, 101, 32, 107]);
+  const sigma = new Uint8Array([101, 120, 112, 97, 110, 100, 32, 51, 50, 45, 98, 121, 116, 101, 32, 107]);
   // "expand 32-byte k"
 
   function crypto_stream_salsa20_xor(c, cpos, m, mpos, b, n, k) {
-    var z = new Uint8Array(16),
+    const z = new Uint8Array(16),
       x = new Uint8Array(64);
-    var u, i;
+    let u, i;
     if (!b) return 0;
     for (i = 0; i < 16; i++) z[i] = 0;
     for (i = 0; i < 8; i++) z[i] = n[i];
@@ -190,19 +190,19 @@
   }
 
   function crypto_stream(c, cpos, d, n, k) {
-    var s = new Uint8Array(32);
+    const s = new Uint8Array(32);
     crypto_core_hsalsa20(s, n, k, sigma);
     return crypto_stream_salsa20(c, cpos, d, n.subarray(16), s);
   }
 
   function crypto_stream_xor(c, cpos, m, mpos, d, n, k) {
-    var s = new Uint8Array(32);
+    const s = new Uint8Array(32);
     crypto_core_hsalsa20(s, n, k, sigma);
     return crypto_stream_salsa20_xor(c, cpos, m, mpos, d, n.subarray(16), s);
   }
 
   function add1305(h, c) {
-    var j,
+    let j,
       u = 0;
     for (j = 0; j < 17; j++) {
       u = (u + ((h[j] + c[j]) | 0)) | 0;
@@ -211,11 +211,11 @@
     }
   }
 
-  var minusp = new Uint32Array([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252]);
+  const minusp = new Uint32Array([5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 252]);
 
   function crypto_onetimeauth(out, outpos, m, mpos, n, k) {
-    var s, i, j, u;
-    var x = new Uint32Array(17),
+    let s, i, j, u;
+    const x = new Uint32Array(17),
       r = new Uint32Array(17),
       h = new Uint32Array(17),
       c = new Uint32Array(17),
@@ -273,13 +273,13 @@
   }
 
   function crypto_onetimeauth_verify(h, hpos, m, mpos, n, k) {
-    var x = new Uint8Array(16);
+    const x = new Uint8Array(16);
     crypto_onetimeauth(x, 0, m, mpos, n, k);
     return crypto_verify_16(h, hpos, x, 0);
   }
 
   function crypto_secretbox(c, m, d, n, k) {
-    var i;
+    let i;
     if (d < 32) return -1;
     crypto_stream_xor(c, 0, m, 0, d, n, k);
     crypto_onetimeauth(c, 16, c, 32, d - 32, c);
@@ -288,8 +288,8 @@
   }
 
   function crypto_secretbox_open(m, c, d, n, k) {
-    var i;
-    var x = new Uint8Array(32);
+    let i;
+    const x = new Uint8Array(32);
     if (d < 32) return -1;
     crypto_stream(x, 0, 32, n, k);
     if (crypto_onetimeauth_verify(c, 16, c, 32, d - 32, x) !== 0) return -1;
@@ -299,13 +299,13 @@
   }
 
   function set25519(r, a) {
-    var i;
+    let i;
     for (i = 0; i < 16; i++) r[i] = a[i] | 0;
   }
 
   function car25519(o) {
-    var c;
-    var i;
+    let c;
+    let i;
     for (i = 0; i < 16; i++) {
       o[i] += 65536;
       c = Math.floor(o[i] / 65536);
@@ -315,9 +315,9 @@
   }
 
   function sel25519(p, q, b) {
-    var t,
+    let t,
       c = ~(b - 1);
-    for (var i = 0; i < 16; i++) {
+    for (let i = 0; i < 16; i++) {
       t = c & (p[i] ^ q[i]);
       p[i] ^= t;
       q[i] ^= t;
@@ -325,8 +325,8 @@
   }
 
   function pack25519(o, n) {
-    var i, j, b;
-    var m = gf(),
+    let i, j, b;
+    const m = gf(),
       t = gf();
     for (i = 0; i < 16; i++) t[i] = n[i];
     car25519(t);
@@ -350,7 +350,7 @@
   }
 
   function neq25519(a, b) {
-    var c = new Uint8Array(32),
+    const c = new Uint8Array(32),
       d = new Uint8Array(32);
     pack25519(c, a);
     pack25519(d, b);
@@ -358,29 +358,29 @@
   }
 
   function par25519(a) {
-    var d = new Uint8Array(32);
+    const d = new Uint8Array(32);
     pack25519(d, a);
     return d[0] & 1;
   }
 
   function unpack25519(o, n) {
-    var i;
+    let i;
     for (i = 0; i < 16; i++) o[i] = n[2 * i] + (n[2 * i + 1] << 8);
     o[15] &= 0x7fff;
   }
 
   function A(o, a, b) {
-    var i;
+    let i;
     for (i = 0; i < 16; i++) o[i] = (a[i] + b[i]) | 0;
   }
 
   function Z(o, a, b) {
-    var i;
+    let i;
     for (i = 0; i < 16; i++) o[i] = (a[i] - b[i]) | 0;
   }
 
   function M(o, a, b) {
-    var i,
+    let i,
       j,
       t = new Float64Array(31);
     for (i = 0; i < 31; i++) t[i] = 0;
@@ -402,8 +402,8 @@
   }
 
   function inv25519(o, i) {
-    var c = gf();
-    var a;
+    const c = gf();
+    let a;
     for (a = 0; a < 16; a++) c[a] = i[a];
     for (a = 253; a >= 0; a--) {
       S(c, c);
@@ -413,8 +413,8 @@
   }
 
   function pow2523(o, i) {
-    var c = gf();
-    var a;
+    const c = gf();
+    let a;
     for (a = 0; a < 16; a++) c[a] = i[a];
     for (a = 250; a >= 0; a--) {
       S(c, c);
@@ -424,11 +424,11 @@
   }
 
   function crypto_scalarmult(q, n, p) {
-    var z = new Uint8Array(32);
-    var x = new Float64Array(80),
+    const z = new Uint8Array(32);
+    let x = new Float64Array(80),
       r,
       i;
-    var a = gf(),
+    const a = gf(),
       b = gf(),
       c = gf(),
       d = gf(),
@@ -474,8 +474,8 @@
       x[i + 48] = b[i];
       x[i + 64] = d[i];
     }
-    var x32 = x.subarray(32);
-    var x16 = x.subarray(16);
+    const x32 = x.subarray(32);
+    const x16 = x.subarray(16);
     inv25519(x32, x32);
     M(x16, x16, x32);
     pack25519(q, x16);
@@ -492,28 +492,28 @@
   }
 
   function crypto_box_beforenm(k, y, x) {
-    var s = new Uint8Array(32);
+    const s = new Uint8Array(32);
     crypto_scalarmult(s, x, y);
     return crypto_core_hsalsa20(k, _0, s, sigma);
   }
 
-  var crypto_box_afternm = crypto_secretbox;
-  var crypto_box_open_afternm = crypto_secretbox_open;
+  const crypto_box_afternm = crypto_secretbox;
+  const crypto_box_open_afternm = crypto_secretbox_open;
 
   function crypto_box(c, m, d, n, y, x) {
-    var k = new Uint8Array(32);
+    const k = new Uint8Array(32);
     crypto_box_beforenm(k, y, x);
     return crypto_box_afternm(c, m, d, n, k);
   }
 
   function crypto_box_open(m, c, d, n, y, x) {
-    var k = new Uint8Array(32);
+    const k = new Uint8Array(32);
     crypto_box_beforenm(k, y, x);
     return crypto_box_open_afternm(m, c, d, n, k);
   }
 
   function add64() {
-    var a = 0,
+    let a = 0,
       b = 0,
       c = 0,
       d = 0,
@@ -542,7 +542,7 @@
   }
 
   function xor64() {
-    var l = 0,
+    let l = 0,
       h = 0,
       i;
     for (i = 0; i < arguments.length; i++) {
@@ -553,7 +553,7 @@
   }
 
   function R(x, c) {
-    var h,
+    let h,
       l,
       c1 = 32 - c;
     if (c < 32) {
@@ -567,13 +567,13 @@
   }
 
   function Ch(x, y, z) {
-    var h = (x.hi & y.hi) ^ (~x.hi & z.hi),
+    const h = (x.hi & y.hi) ^ (~x.hi & z.hi),
       l = (x.lo & y.lo) ^ (~x.lo & z.lo);
     return new u64(h, l);
   }
 
   function Maj(x, y, z) {
-    var h = (x.hi & y.hi) ^ (x.hi & z.hi) ^ (y.hi & z.hi),
+    const h = (x.hi & y.hi) ^ (x.hi & z.hi) ^ (y.hi & z.hi),
       l = (x.lo & y.lo) ^ (x.lo & z.lo) ^ (y.lo & z.lo);
     return new u64(h, l);
   }
@@ -591,7 +591,7 @@
     return xor64(R(x, 19), R(x, 61), shr64(x, 6));
   }
 
-  var K = [
+  const K = [
     new u64(0x428a2f98, 0xd728ae22),
     new u64(0x71374491, 0x23ef65cd),
     new u64(0xb5c0fbcf, 0xec4d3b2f),
@@ -675,7 +675,7 @@
   ];
 
   function crypto_hashblocks(x, m, n) {
-    var z = [],
+    let z = [],
       b = [],
       a = [],
       w = [],
@@ -685,7 +685,7 @@
 
     for (i = 0; i < 8; i++) z[i] = a[i] = dl64(x, 8 * i);
 
-    var pos = 0;
+    let pos = 0;
     while (n >= 128) {
       for (i = 0; i < 16; i++) w[i] = dl64(m, 8 * i + pos);
       for (i = 0; i < 80; i++) {
@@ -714,7 +714,7 @@
     return n;
   }
 
-  var iv = new Uint8Array([
+  const iv = new Uint8Array([
     0x6a, 0x09, 0xe6, 0x67, 0xf3, 0xbc, 0xc9, 0x08, 0xbb, 0x67, 0xae, 0x85, 0x84, 0xca, 0xa7, 0x3b, 0x3c, 0x6e, 0xf3,
     0x72, 0xfe, 0x94, 0xf8, 0x2b, 0xa5, 0x4f, 0xf5, 0x3a, 0x5f, 0x1d, 0x36, 0xf1, 0x51, 0x0e, 0x52, 0x7f, 0xad, 0xe6,
     0x82, 0xd1, 0x9b, 0x05, 0x68, 0x8c, 0x2b, 0x3e, 0x6c, 0x1f, 0x1f, 0x83, 0xd9, 0xab, 0xfb, 0x41, 0xbd, 0x6b, 0x5b,
@@ -722,9 +722,9 @@
   ]);
 
   function crypto_hash(out, m, n) {
-    var h = new Uint8Array(64),
+    const h = new Uint8Array(64),
       x = new Uint8Array(256);
-    var i,
+    let i,
       b = n;
 
     for (i = 0; i < 64; i++) h[i] = iv[i];
@@ -747,7 +747,7 @@
   }
 
   function add(p, q) {
-    var a = gf(),
+    const a = gf(),
       b = gf(),
       c = gf(),
       d = gf(),
@@ -779,14 +779,14 @@
   }
 
   function cswap(p, q, b) {
-    var i;
+    let i;
     for (i = 0; i < 4; i++) {
       sel25519(p[i], q[i], b);
     }
   }
 
   function pack(r, p) {
-    var tx = gf(),
+    const tx = gf(),
       ty = gf(),
       zi = gf();
     inv25519(zi, p[2]);
@@ -797,7 +797,7 @@
   }
 
   function scalarmult(p, q, s) {
-    var b, i;
+    let b, i;
     set25519(p[0], gf0);
     set25519(p[1], gf1);
     set25519(p[2], gf1);
@@ -812,7 +812,7 @@
   }
 
   function scalarbase(p, s) {
-    var q = [gf(), gf(), gf(), gf()];
+    const q = [gf(), gf(), gf(), gf()];
     set25519(q[0], X);
     set25519(q[1], Y);
     set25519(q[2], gf1);
@@ -821,9 +821,9 @@
   }
 
   function crypto_sign_keypair(pk, sk, seeded) {
-    var d = new Uint8Array(64);
-    var p = [gf(), gf(), gf(), gf()];
-    var i;
+    const d = new Uint8Array(64);
+    const p = [gf(), gf(), gf(), gf()];
+    let i;
 
     if (!seeded) randombytes(sk, 32);
     crypto_hash(d, sk, 32);
@@ -838,13 +838,13 @@
     return 0;
   }
 
-  var L = new Float64Array([
+  const L = new Float64Array([
     0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0x10,
   ]);
 
   function modL(r, x) {
-    var carry, i, j, k;
+    let carry, i, j, k;
     for (i = 63; i >= 32; --i) {
       carry = 0;
       for (j = i - 32, k = i - 12; j < k; ++j) {
@@ -869,7 +869,7 @@
   }
 
   function reduce(r) {
-    var x = new Float64Array(64),
+    let x = new Float64Array(64),
       i;
     for (i = 0; i < 64; i++) x[i] = r[i];
     for (i = 0; i < 64; i++) r[i] = 0;
@@ -878,20 +878,20 @@
 
   // Note: difference from C - smlen returned, not passed as argument.
   function crypto_sign(sm, m, n, sk) {
-    var d = new Uint8Array(64),
+    const d = new Uint8Array(64),
       h = new Uint8Array(64),
       r = new Uint8Array(64);
-    var i,
+    let i,
       j,
       x = new Float64Array(64);
-    var p = [gf(), gf(), gf(), gf()];
+    const p = [gf(), gf(), gf(), gf()];
 
     crypto_hash(d, sk, 32);
     d[0] &= 248;
     d[31] &= 127;
     d[31] |= 64;
 
-    var smlen = n + 64;
+    const smlen = n + 64;
     for (i = 0; i < n; i++) sm[64 + i] = m[i];
     for (i = 0; i < 32; i++) sm[32 + i] = d[32 + i];
 
@@ -917,7 +917,7 @@
   }
 
   function unpackneg(r, p) {
-    var t = gf(),
+    const t = gf(),
       chk = gf(),
       num = gf(),
       den = gf(),
@@ -959,10 +959,10 @@
   }
 
   function crypto_sign_open(m, sm, n, pk) {
-    var i;
-    var t = new Uint8Array(32),
+    let i;
+    const t = new Uint8Array(32),
       h = new Uint8Array(64);
-    var p = [gf(), gf(), gf(), gf()],
+    const p = [gf(), gf(), gf(), gf()],
       q = [gf(), gf(), gf(), gf()];
 
     if (n < 64) return -1;
@@ -989,7 +989,7 @@
     return n;
   }
 
-  var crypto_secretbox_KEYBYTES = 32,
+  const crypto_secretbox_KEYBYTES = 32,
     crypto_secretbox_NONCEBYTES = 24,
     crypto_secretbox_ZEROBYTES = 32,
     crypto_secretbox_BOXZEROBYTES = 16,
@@ -1079,17 +1079,17 @@
   }
 
   function checkArrayTypes() {
-    for (var i = 0; i < arguments.length; i++) {
+    for (let i = 0; i < arguments.length; i++) {
       if (!(arguments[i] instanceof Uint8Array)) throw new TypeError('unexpected type, use Uint8Array');
     }
   }
 
   function cleanup(arr) {
-    for (var i = 0; i < arr.length; i++) arr[i] = 0;
+    for (let i = 0; i < arr.length; i++) arr[i] = 0;
   }
 
   nacl.randomBytes = function (n) {
-    var b = new Uint8Array(n);
+    const b = new Uint8Array(n);
     randombytes(b, n);
     return b;
   };
@@ -1097,9 +1097,9 @@
   nacl.secretbox = function (msg, nonce, key) {
     checkArrayTypes(msg, nonce, key);
     checkLengths(key, nonce);
-    var m = new Uint8Array(crypto_secretbox_ZEROBYTES + msg.length);
-    var c = new Uint8Array(m.length);
-    for (var i = 0; i < msg.length; i++) m[i + crypto_secretbox_ZEROBYTES] = msg[i];
+    const m = new Uint8Array(crypto_secretbox_ZEROBYTES + msg.length);
+    const c = new Uint8Array(m.length);
+    for (let i = 0; i < msg.length; i++) m[i + crypto_secretbox_ZEROBYTES] = msg[i];
     crypto_secretbox(c, m, m.length, nonce, key);
     return c.subarray(crypto_secretbox_BOXZEROBYTES);
   };
@@ -1107,9 +1107,9 @@
   nacl.secretbox.open = function (box, nonce, key) {
     checkArrayTypes(box, nonce, key);
     checkLengths(key, nonce);
-    var c = new Uint8Array(crypto_secretbox_BOXZEROBYTES + box.length);
-    var m = new Uint8Array(c.length);
-    for (var i = 0; i < box.length; i++) c[i + crypto_secretbox_BOXZEROBYTES] = box[i];
+    const c = new Uint8Array(crypto_secretbox_BOXZEROBYTES + box.length);
+    const m = new Uint8Array(c.length);
+    for (let i = 0; i < box.length; i++) c[i + crypto_secretbox_BOXZEROBYTES] = box[i];
     if (c.length < 32) return null;
     if (crypto_secretbox_open(m, c, c.length, nonce, key) !== 0) return null;
     return m.subarray(crypto_secretbox_ZEROBYTES);
@@ -1123,7 +1123,7 @@
     checkArrayTypes(n, p);
     if (n.length !== crypto_scalarmult_SCALARBYTES) throw new Error('bad n size');
     if (p.length !== crypto_scalarmult_BYTES) throw new Error('bad p size');
-    var q = new Uint8Array(crypto_scalarmult_BYTES);
+    const q = new Uint8Array(crypto_scalarmult_BYTES);
     crypto_scalarmult(q, n, p);
     return q;
   };
@@ -1131,7 +1131,7 @@
   nacl.scalarMult.base = function (n) {
     checkArrayTypes(n);
     if (n.length !== crypto_scalarmult_SCALARBYTES) throw new Error('bad n size');
-    var q = new Uint8Array(crypto_scalarmult_BYTES);
+    const q = new Uint8Array(crypto_scalarmult_BYTES);
     crypto_scalarmult_base(q, n);
     return q;
   };
@@ -1140,14 +1140,14 @@
   nacl.scalarMult.groupElementLength = crypto_scalarmult_BYTES;
 
   nacl.box = function (msg, nonce, publicKey, secretKey) {
-    var k = nacl.box.before(publicKey, secretKey);
+    const k = nacl.box.before(publicKey, secretKey);
     return nacl.secretbox(msg, nonce, k);
   };
 
   nacl.box.before = function (publicKey, secretKey) {
     checkArrayTypes(publicKey, secretKey);
     checkBoxLengths(publicKey, secretKey);
-    var k = new Uint8Array(crypto_box_BEFORENMBYTES);
+    const k = new Uint8Array(crypto_box_BEFORENMBYTES);
     crypto_box_beforenm(k, publicKey, secretKey);
     return k;
   };
@@ -1155,15 +1155,15 @@
   nacl.box.after = nacl.secretbox;
 
   nacl.box.open = function (msg, nonce, publicKey, secretKey) {
-    var k = nacl.box.before(publicKey, secretKey);
+    const k = nacl.box.before(publicKey, secretKey);
     return nacl.secretbox.open(msg, nonce, k);
   };
 
   nacl.box.open.after = nacl.secretbox.open;
 
   nacl.box.keyPair = function () {
-    var pk = new Uint8Array(crypto_box_PUBLICKEYBYTES);
-    var sk = new Uint8Array(crypto_box_SECRETKEYBYTES);
+    const pk = new Uint8Array(crypto_box_PUBLICKEYBYTES);
+    const sk = new Uint8Array(crypto_box_SECRETKEYBYTES);
     crypto_box_keypair(pk, sk);
     return { publicKey: pk, secretKey: sk };
   };
@@ -1171,7 +1171,7 @@
   nacl.box.keyPair.fromSecretKey = function (secretKey) {
     checkArrayTypes(secretKey);
     if (secretKey.length !== crypto_box_SECRETKEYBYTES) throw new Error('bad secret key size');
-    var pk = new Uint8Array(crypto_box_PUBLICKEYBYTES);
+    const pk = new Uint8Array(crypto_box_PUBLICKEYBYTES);
     crypto_scalarmult_base(pk, secretKey);
     return { publicKey: pk, secretKey: new Uint8Array(secretKey) };
   };
@@ -1185,7 +1185,7 @@
   nacl.sign = function (msg, secretKey) {
     checkArrayTypes(msg, secretKey);
     if (secretKey.length !== crypto_sign_SECRETKEYBYTES) throw new Error('bad secret key size');
-    var signedMsg = new Uint8Array(crypto_sign_BYTES + msg.length);
+    const signedMsg = new Uint8Array(crypto_sign_BYTES + msg.length);
     crypto_sign(signedMsg, msg, msg.length, secretKey);
     return signedMsg;
   };
@@ -1193,18 +1193,18 @@
   nacl.sign.open = function (signedMsg, publicKey) {
     checkArrayTypes(signedMsg, publicKey);
     if (publicKey.length !== crypto_sign_PUBLICKEYBYTES) throw new Error('bad public key size');
-    var tmp = new Uint8Array(signedMsg.length);
-    var mlen = crypto_sign_open(tmp, signedMsg, signedMsg.length, publicKey);
+    const tmp = new Uint8Array(signedMsg.length);
+    const mlen = crypto_sign_open(tmp, signedMsg, signedMsg.length, publicKey);
     if (mlen < 0) return null;
-    var m = new Uint8Array(mlen);
-    for (var i = 0; i < m.length; i++) m[i] = tmp[i];
+    const m = new Uint8Array(mlen);
+    for (let i = 0; i < m.length; i++) m[i] = tmp[i];
     return m;
   };
 
   nacl.sign.detached = function (msg, secretKey) {
-    var signedMsg = nacl.sign(msg, secretKey);
-    var sig = new Uint8Array(crypto_sign_BYTES);
-    for (var i = 0; i < sig.length; i++) sig[i] = signedMsg[i];
+    const signedMsg = nacl.sign(msg, secretKey);
+    const sig = new Uint8Array(crypto_sign_BYTES);
+    for (let i = 0; i < sig.length; i++) sig[i] = signedMsg[i];
     return sig;
   };
 
@@ -1212,17 +1212,17 @@
     checkArrayTypes(msg, sig, publicKey);
     if (sig.length !== crypto_sign_BYTES) throw new Error('bad signature size');
     if (publicKey.length !== crypto_sign_PUBLICKEYBYTES) throw new Error('bad public key size');
-    var sm = new Uint8Array(crypto_sign_BYTES + msg.length);
-    var m = new Uint8Array(crypto_sign_BYTES + msg.length);
-    var i;
+    const sm = new Uint8Array(crypto_sign_BYTES + msg.length);
+    const m = new Uint8Array(crypto_sign_BYTES + msg.length);
+    let i;
     for (i = 0; i < crypto_sign_BYTES; i++) sm[i] = sig[i];
     for (i = 0; i < msg.length; i++) sm[i + crypto_sign_BYTES] = msg[i];
     return crypto_sign_open(m, sm, sm.length, publicKey) >= 0;
   };
 
   nacl.sign.keyPair = function () {
-    var pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
-    var sk = new Uint8Array(crypto_sign_SECRETKEYBYTES);
+    const pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
+    const sk = new Uint8Array(crypto_sign_SECRETKEYBYTES);
     crypto_sign_keypair(pk, sk);
     return { publicKey: pk, secretKey: sk };
   };
@@ -1230,17 +1230,17 @@
   nacl.sign.keyPair.fromSecretKey = function (secretKey) {
     checkArrayTypes(secretKey);
     if (secretKey.length !== crypto_sign_SECRETKEYBYTES) throw new Error('bad secret key size');
-    var pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
-    for (var i = 0; i < pk.length; i++) pk[i] = secretKey[32 + i];
+    const pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
+    for (let i = 0; i < pk.length; i++) pk[i] = secretKey[32 + i];
     return { publicKey: pk, secretKey: new Uint8Array(secretKey) };
   };
 
   nacl.sign.keyPair.fromSeed = function (seed) {
     checkArrayTypes(seed);
     if (seed.length !== crypto_sign_SEEDBYTES) throw new Error('bad seed size');
-    var pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
-    var sk = new Uint8Array(crypto_sign_SECRETKEYBYTES);
-    for (var i = 0; i < 32; i++) sk[i] = seed[i];
+    const pk = new Uint8Array(crypto_sign_PUBLICKEYBYTES);
+    const sk = new Uint8Array(crypto_sign_SECRETKEYBYTES);
+    for (let i = 0; i < 32; i++) sk[i] = seed[i];
     crypto_sign_keypair(pk, sk, true);
     return { publicKey: pk, secretKey: sk };
   };
@@ -1252,7 +1252,7 @@
 
   nacl.hash = function (msg) {
     checkArrayTypes(msg);
-    var h = new Uint8Array(crypto_hash_BYTES);
+    const h = new Uint8Array(crypto_hash_BYTES);
     crypto_hash(h, msg, msg.length);
     return h;
   };
@@ -1274,12 +1274,12 @@
   (function () {
     // Initialize PRNG if environment provides CSPRNG.
     // If not, methods calling randombytes will throw.
-    var crypto = typeof self !== 'undefined' ? self.crypto || self.msCrypto : null;
+    let crypto = typeof self !== 'undefined' ? self.crypto || self.msCrypto : null;
     if (crypto && crypto.getRandomValues) {
       // Browsers.
-      var QUOTA = 65536;
+      const QUOTA = 65536;
       nacl.setPRNG(function (x, n) {
-        var i,
+        let i,
           v = new Uint8Array(n);
         for (i = 0; i < n; i += QUOTA) {
           crypto.getRandomValues(v.subarray(i, i + Math.min(n - i, QUOTA)));
@@ -1292,7 +1292,7 @@
       crypto = require('crypto');
       if (crypto && crypto.randomBytes) {
         nacl.setPRNG(function (x, n) {
-          var i,
+          let i,
             v = crypto.randomBytes(n);
           for (i = 0; i < n; i++) x[i] = v[i];
           cleanup(v);

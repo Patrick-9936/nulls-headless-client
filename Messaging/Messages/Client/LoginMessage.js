@@ -113,7 +113,7 @@ module.exports = class LoginMessage {
     // to `apkSize ^ 4330295` (v69 make_139: obj+0x138 = apkSize^4330295); the
     // server recomputes it as an integrity check, so it must be the real value,
     // not the placeholder 2.
-    this.ByteStream.writeVInt(c.loginClientSeed ?? ((c.apkSize ^ 4330295) | 0));
+    this.ByteStream.writeVInt(c.loginClientSeed ?? (c.apkSize ^ 4330295) | 0);
     this.ByteStream.writeRequiredString(`${c.clientMajor ?? c.major}.${c.clientBuild ?? c.build}`); // +0xd0
     this.ByteStream.writeRequiredString(''); // +0x148
     this.ByteStream.writeRequiredString(''); // +0x158
@@ -135,8 +135,7 @@ module.exports = class LoginMessage {
     if (signature !== undefined) {
       this.ByteStream.writeOptionalByteArray(signature);
     } else {
-      const clientData =
-        c.loginClientDataBase64 ?? a.loginClientDataBase64 ?? a.loginCompressedBytesBase64 ?? null;
+      const clientData = c.loginClientDataBase64 ?? a.loginClientDataBase64 ?? a.loginCompressedBytesBase64 ?? null;
       this.ByteStream.writeOptionalByteArray(clientData ? Buffer.from(clientData, 'base64') : null);
     }
     this.ByteStream.writeBoolean(false);
@@ -179,12 +178,9 @@ module.exports = class LoginMessage {
     s.writeByte(0);
     s.writeRequiredString(a.openDeviceId ?? '');
     s.writeInt(c.loginConnectionValue ?? 1388);
-    s.writeVInt(c.loginClientSeed ?? ((c.apkSize ^ 4330295) | 0));
+    s.writeVInt(c.loginClientSeed ?? (c.apkSize ^ 4330295) | 0);
     s.writeRequiredString(`${c.clientMajor ?? c.major}.${c.clientBuild ?? c.build}`);
-    const tail = Buffer.from(
-      c.loginTailV70Base64 || V70_TAIL_HEX,
-      c.loginTailV70Base64 ? 'base64' : 'hex',
-    );
+    const tail = Buffer.from(c.loginTailV70Base64 || V70_TAIL_HEX, c.loginTailV70Base64 ? 'base64' : 'hex');
     // The live frame is 284 bytes of plaintext for a 235-byte body: 49 bytes are
     // appended by the send layer. loginTailRandom tells us whether the server
     // parses that tail (reply) or rejects the envelope outright (silence).

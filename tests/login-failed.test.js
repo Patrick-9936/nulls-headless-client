@@ -22,7 +22,9 @@ function fakeMessaging(config = { major: 69, minor: 252, build: 0 }) {
     config,
     crypto: { sessionKey: null },
     saveConfig() {},
-    close(reason) { calls.push(['close', reason]); },
+    close(reason) {
+      calls.push(['close', reason]);
+    },
   };
 }
 
@@ -47,10 +49,7 @@ test('server version from the fingerprint is compared with the client version', 
   const messaging = fakeMessaging();
   msg.process(messaging);
 
-  assert.deepEqual(
-    [messaging.config.major, messaging.config.minor, messaging.config.build],
-    [69, 253, 0],
-  );
+  assert.deepEqual([messaging.config.major, messaging.config.minor, messaging.config.build], [69, 253, 0]);
   assert.equal(messaging.config.fingerprintHash, 'a'.repeat(40));
 });
 

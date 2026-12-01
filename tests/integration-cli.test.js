@@ -14,6 +14,7 @@ const COPIES = [
   'lib/CLI.js',
   'lib/Args.js',
   'lib/Store.js',
+  'lib/Config.js',
   'lib/Errors.js',
   'lib/i18n.js',
   'utils/TagCodec.js',

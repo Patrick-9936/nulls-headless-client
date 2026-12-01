@@ -24,7 +24,12 @@ const accountFile = argv.find((a) => !a.startsWith('--'));
 const timeoutArg = argv.indexOf('--timeout');
 const timeout = timeoutArg >= 0 ? Number(argv[timeoutArg + 1]) : 12000;
 
-const config = { ...Store.read(path.join(ROOT, 'config.json')) };
+if (!accountFile) {
+  console.error('usage: node tools/send-burst.js <account.json> [--timeout ms] [--after]');
+  process.exit(2);
+}
+
+const config = require('../lib/Config').load(ROOT);
 const account = Store.read(path.resolve(accountFile), { hi: 0, lo: 0 });
 account.deviceId ??= crypto.randomBytes(16).toString('hex');
 account.openDeviceId ??= '';
@@ -65,8 +70,13 @@ const args = config.v70K
   : ['seal', config.v70CskHex, config.serverPublicKeyHex, plain.toString('hex')];
 const sealed = Buffer.from(
   execFileSync(config.pythonPath || 'python3', [path.join(engineDir, 'engine_cli.py'), ...args], {
-    env, maxBuffer: 1 << 20, timeout: 180000,
-  }).toString('utf8').trim().split(/\s+/)[0],
+    env,
+    maxBuffer: 1 << 20,
+    timeout: 180000,
+  })
+    .toString('utf8')
+    .trim()
+    .split(/\s+/)[0],
   'hex',
 );
 const loginFrame = frame(config.packetIds.login ?? 10101, sealed, config.loginHeaderVersion ?? 10);
@@ -98,7 +108,10 @@ socket.on('data', (buf) => {
     o += 7 + len;
   }
 });
-socket.on('error', (e) => { console.log(`error ${e.code || e.message}`); finish('ERR'); });
+socket.on('error', (e) => {
+  console.log(`error ${e.code || e.message}`);
+  finish('ERR');
+});
 socket.on('close', () => finish('SILENT'));
 socket.on('connect', () => {
   if (afterHello) {
@@ -118,7 +131,9 @@ function finish(why) {
   done = true;
   clearTimeout(timer);
   console.log(`outcome ${why}  bytes=${got}  frames=[${seen.join(' ')}]`);
-  try { socket.destroy(); } catch (e) {}
+  try {
+    socket.destroy();
+  } catch (e) {}
   process.exit(0);
 }
 socket.connect(config.port, config.host);

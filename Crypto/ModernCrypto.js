@@ -19,13 +19,41 @@ function sealWithV70Engine(config, csk, serverPk, body, nonce) {
   const nonceHex = nonce && nonce.length === 24 ? nonce.toString('hex') : null;
   let argv;
   if (config.v70K && nonceHex) {
-    argv = [path.join(engineDir, 'engine_cli.py'), 'sealn', csk.toString('hex'), serverPk.toString('hex'), config.v70K, nonceHex, body.toString('hex')];
+    argv = [
+      path.join(engineDir, 'engine_cli.py'),
+      'sealn',
+      csk.toString('hex'),
+      serverPk.toString('hex'),
+      config.v70K,
+      nonceHex,
+      body.toString('hex'),
+    ];
   } else if (config.v70K) {
-    argv = [path.join(engineDir, 'engine_cli.py'), 'sealk', csk.toString('hex'), serverPk.toString('hex'), config.v70K, body.toString('hex')];
+    argv = [
+      path.join(engineDir, 'engine_cli.py'),
+      'sealk',
+      csk.toString('hex'),
+      serverPk.toString('hex'),
+      config.v70K,
+      body.toString('hex'),
+    ];
   } else if (nonceHex) {
-    argv = [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex'), nonceHex];
+    argv = [
+      path.join(engineDir, 'engine_cli.py'),
+      'seal',
+      csk.toString('hex'),
+      serverPk.toString('hex'),
+      body.toString('hex'),
+      nonceHex,
+    ];
   } else {
-    argv = [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex')];
+    argv = [
+      path.join(engineDir, 'engine_cli.py'),
+      'seal',
+      csk.toString('hex'),
+      serverPk.toString('hex'),
+      body.toString('hex'),
+    ];
   }
   const out = execFileSync(py, argv, {
     env,
@@ -33,7 +61,8 @@ function sealWithV70Engine(config, csk, serverPk, body, nonce) {
     timeout: config.v70EngineTimeoutMs || 120000,
   });
   const hex = out.toString('utf8').trim().split(/\s+/)[0];
-  if (!/^[0-9a-fA-F]+$/.test(hex)) throw new Error(`v70 engine returned no envelope: ${out.toString('utf8').slice(0, 120)}`);
+  if (!/^[0-9a-fA-F]+$/.test(hex))
+    throw new Error(`v70 engine returned no envelope: ${out.toString('utf8').slice(0, 120)}`);
   return Buffer.from(hex, 'hex');
 }
 
@@ -46,7 +75,7 @@ function parseKey(hex) {
 // Brawl's VInt, used for the length prefix of the login plaintext.
 function writeVInt(value) {
   let v = value | 0;
-  let first = ((v >> 25) & 0x40) | (v & 0x3f);
+  const first = ((v >> 25) & 0x40) | (v & 0x3f);
   let rest = (v ^ (v >> 31)) >> 6;
   v >>= 6;
   if (rest === 0) return Buffer.from([first]);
@@ -124,7 +153,8 @@ module.exports = class ModernCrypto {
     const len = p.readUInt32BE(0);
     if (len > p.length - 4) throw new Error(`ServerHello session key length ${len} > payload`);
     this.sessionKey = p.subarray(4, 4 + len);
-    global.Debugger && global.Debugger.info(`serverHello raw=${p.toString('hex')} sessionKey=${this.sessionKey.toString('hex')}`);
+    global.Debugger &&
+      global.Debugger.info(`serverHello raw=${p.toString('hex')} sessionKey=${this.sessionKey.toString('hex')}`);
     if (!this.sessionKey.length) throw new Error('ServerHello has empty session key');
   }
 
@@ -152,8 +182,10 @@ module.exports = class ModernCrypto {
       const ns = (this.config.b2b && this.config.b2b.nonce) || 'blake_cpk_spk';
       let tempNonce;
       if (ns === 'server' && sv && sv.length === 24) tempNonce = Buffer.from(sv);
-      else if (ns === 'blake_server_cpk_spk' && sv) tempNonce = this.primitives.blake2b24(sv, this.clientPublicKey, this.serverPublicKey);
-      else if (ns === 'blake_cpk_spk_server' && sv) tempNonce = this.primitives.blake2b24(this.clientPublicKey, this.serverPublicKey, sv);
+      else if (ns === 'blake_server_cpk_spk' && sv)
+        tempNonce = this.primitives.blake2b24(sv, this.clientPublicKey, this.serverPublicKey);
+      else if (ns === 'blake_cpk_spk_server' && sv)
+        tempNonce = this.primitives.blake2b24(this.clientPublicKey, this.serverPublicKey, sv);
       else tempNonce = this.primitives.blake2b24(this.clientPublicKey, this.serverPublicKey);
       // `loginLayout` selects the plaintext the native client seals:
       //   native — [VInt len(body)][body][clientNonce 24]   (RE-SEAL / RE-CONTAINER,
@@ -199,21 +231,17 @@ module.exports = class ModernCrypto {
         // for ServerHello.
         else if (shape === 'snonce_last') {
           plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), snonce, body]);
-        }
-        else if (shape === 'fixedab') {
+        } else if (shape === 'fixedab') {
           // Reuse the exact prefix nonces recovered from a live game session: tests
           // whether the server cares about their content at all.
           const ab = Buffer.from(process.env.WC_AB || '', 'hex');
           plain = Buffer.concat([Buffer.from([24]), ab.subarray(0, 24), ab.subarray(24, 48), body]);
-        }
-        else if (shape === 'twononce') {
+        } else if (shape === 'twononce') {
           plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), crypto.randomBytes(24), body]);
-        }
-        else if (shape === 'game') {
+        } else if (shape === 'game') {
           this.clientNonceOverride = crypto.randomBytes(24);
           plain = Buffer.concat([Buffer.from([24]), snonce, this.clientNonceOverride, body]);
-        }
-        else plain = body;
+        } else plain = body;
         // The server binds the login envelope to the ServerHello nonce, so seal
         // against it when the session nonce is available (proven by replay: an
         // envelope built without it is dropped in silence).

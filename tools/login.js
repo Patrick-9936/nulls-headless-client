@@ -17,7 +17,11 @@ const ROOT = path.resolve(__dirname, '..');
 
 // The messaging layer logs through a global shim; keep it quiet unless --verbose.
 global.Debugger = process.argv.includes('--verbose')
-  ? { info: (...a) => console.error('  [i]', ...a), warn: (...a) => console.error('  [w]', ...a), error: (...a) => console.error('  [e]', ...a) }
+  ? {
+      info: (...a) => console.error('  [i]', ...a),
+      warn: (...a) => console.error('  [w]', ...a),
+      error: (...a) => console.error('  [e]', ...a),
+    }
   : { info() {}, warn() {}, error() {} };
 const Store = require('../lib/Store');
 const Queue = require('../DataStream/Queue');
@@ -40,7 +44,7 @@ if (!accountFile) {
   process.exit(2);
 }
 
-const config = { ...Store.read(path.join(ROOT, 'config.json')) };
+const config = require('../lib/Config').load(ROOT);
 // Everything below is the measured configuration, not a sweep.
 config.loginBodyProfile = 'v70live';
 config.v70Plaintext = 'twononce';
@@ -49,7 +53,11 @@ config.loginLayout = 'native';
 licenseGuard(config);
 
 function licenseGuard(cfg) {
-  try { License.apply(cfg, ROOT); } catch (e) { console.error('license:', e.message); }
+  try {
+    License.apply(cfg, ROOT);
+  } catch (e) {
+    console.error('license:', e.message);
+  }
 }
 
 const account = Store.read(path.resolve(accountFile), { hi: 0, lo: 0 });
@@ -76,11 +84,15 @@ function finish(outcome) {
   result.outcome = outcome;
   result.ms = Date.now() - started;
   if (timer) clearTimeout(timer);
-  try { socket.destroy(); } catch (e) {}
+  try {
+    socket.destroy();
+  } catch (e) {}
   if (asJson) console.log(JSON.stringify(result, null, 2));
   else {
     const frames = result.frames.length ? ` frames=[${result.frames.join(' ')}]` : '';
-    console.log(`${outcome.padEnd(9)} ${String(result.ms).padStart(6)} ms${frames}${result.error ? '  ' + result.error : ''}`);
+    console.log(
+      `${outcome.padEnd(9)} ${String(result.ms).padStart(6)} ms${frames}${result.error ? '  ' + result.error : ''}`,
+    );
   }
   process.exit(result.outcome === 'OK' ? 0 : 1);
 }
@@ -96,7 +108,10 @@ messaging.saveAccount = () => {};
 messaging.saveConfig = () => {};
 messaging.onPacket = (type, payload) => {
   const ids = config.packetIds;
-  if (type === ids.serverHello) { result.gotHello = true; return; }
+  if (type === ids.serverHello) {
+    result.gotHello = true;
+    return;
+  }
   if (type === ids.loginFailed) {
     result.replyType = type;
     result.code = payload.length >= 4 ? payload.readInt32BE(0) : null;
@@ -104,7 +119,10 @@ messaging.onPacket = (type, payload) => {
     return;
   }
   const okIds = [ids.loginOk, ...(ids.loginOkCandidates || [])];
-  if (okIds.includes(type)) { result.replyType = type; finish('OK'); }
+  if (okIds.includes(type)) {
+    result.replyType = type;
+    finish('OK');
+  }
 };
 
 // One data handler: tap the plaintext frame headers, then hand the bytes to the
@@ -126,16 +144,24 @@ socket.on('data', (chunk) => {
   try {
     queue.add(chunk);
     while (messaging.pendingJob()) messaging.update();
-  } catch (e) { result.error = e.message; }
+  } catch (e) {
+    result.error = e.message;
+  }
 });
 
 socket.on('connect', () => {
   try {
     messaging.sendPepperAuthentication();
     if (burst) messaging.sendPepperLogin();
-  } catch (e) { result.error = e.message; finish('ERROR'); }
+  } catch (e) {
+    result.error = e.message;
+    finish('ERROR');
+  }
 });
-socket.on('error', (e) => { result.error = e.code || e.message; finish(result.gotHello ? 'SILENT' : 'CONNFAIL'); });
+socket.on('error', (e) => {
+  result.error = e.code || e.message;
+  finish(result.gotHello ? 'SILENT' : 'CONNFAIL');
+});
 socket.on('close', () => finish(result.gotHello ? 'SILENT' : 'NOHELLO'));
 socket.on('timeout', () => finish(result.gotHello ? 'TIMEOUT' : 'NOHELLO'));
 

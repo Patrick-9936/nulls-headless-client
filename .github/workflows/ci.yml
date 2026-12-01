@@ -37,6 +37,8 @@ jobs:
       - name: eslint
         # Ошибки валят job; предупреждения (нет неиспользуемых и т.п.) — нет.
         run: npm run lint
+      - name: prettier
+        run: npm run format:check
       - name: bundle self-test
         run: node Nulls.js --self-test
 

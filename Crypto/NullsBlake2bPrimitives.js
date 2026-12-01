@@ -87,7 +87,10 @@ function keystream(nonce, key64, length, opt) {
     // 'nonce_add' (default): block i hashes (nonce+i)||key64, so block 0 is
     // exactly blake2b(nonce||key64,24) — the operation captured from libg.so.
     // Other modes append an explicit counter after the key.
-    const input = opt === 'nonce_add' || opt === undefined ? cat(addNonce(nonce, i), key64) : cat(nonce, key64, counterBytes(i, opt));
+    const input =
+      opt === 'nonce_add' || opt === undefined
+        ? cat(addNonce(nonce, i), key64)
+        : cat(nonce, key64, counterBytes(i, opt));
     Buffer.from(blake2b(U8(input), null, blockLen)).copy(out, off);
   }
   return out.subarray(0, length);

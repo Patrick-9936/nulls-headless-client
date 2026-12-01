@@ -170,7 +170,11 @@ function main() {
     }
 
     if (!candidates.length) {
-      const file = Sync.writePool(root, { proxies: [], checked: 0, stats: Sync.mergeStats(gathered.stats, origins, []) });
+      const file = Sync.writePool(root, {
+        proxies: [],
+        checked: 0,
+        stats: Sync.mergeStats(gathered.stats, origins, []),
+      });
       log('sync', `кандидатов нет, пул пуст -> ${file}`);
       report({
         ok: true,
@@ -190,12 +194,14 @@ function main() {
       parallel,
       timeout,
       budgetMs,
-      onProgress: ({ checked, valid, total }) =>
-        log('check', `проверено ${checked}/${total}, рабочих ${valid}`),
+      onProgress: ({ checked, valid, total }) => log('check', `проверено ${checked}/${total}, рабочих ${valid}`),
     });
     const stats = Sync.mergeStats(gathered.stats, origins, result.valid);
     const file = Sync.writePool(root, { proxies: result.valid, checked: result.checked, stats });
-    log('sync', `готово: ${result.valid.length} рабочих из ${result.checked} за ${Math.round(result.elapsed / 1000)} с`);
+    log(
+      'sync',
+      `готово: ${result.valid.length} рабочих из ${result.checked} за ${Math.round(result.elapsed / 1000)} с`,
+    );
     if (result.budgetExceeded) log('sync', 'бюджет времени исчерпан, проверена часть кандидатов');
     report({
       ok: true,

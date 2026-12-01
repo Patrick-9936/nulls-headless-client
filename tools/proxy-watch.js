@@ -80,7 +80,7 @@ if (
   interval < 60000
 )
   throw new Error('Invalid checker limits');
-const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json')));
+const config = require('../lib/Config').load(ROOT);
 require('../utils/NullsLicense').apply(config, ROOT);
 const Hello = require('../Messaging/Messages/Client/ModernClientHelloMessage');
 let stopping = false,

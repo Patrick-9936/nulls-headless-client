@@ -62,18 +62,26 @@ const server = net.createServer((cs) => {
   const usParse = makeParser('S>C', 'server');
 
   cs.on('data', (c) => {
-    try { us.write(c); } catch {}
+    try {
+      us.write(c);
+    } catch {}
     csParse(c);
   });
   us.on('data', (c) => {
-    try { cs.write(c); } catch {}
+    try {
+      cs.write(c);
+    } catch {}
     usParse(c);
   });
 
   const close = (why) => {
     log(`${stamp()} ---- closed (${why})`);
-    try { cs.destroy(); } catch {}
-    try { us.destroy(); } catch {}
+    try {
+      cs.destroy();
+    } catch {}
+    try {
+      us.destroy();
+    } catch {}
   };
   cs.on('error', () => close('client-error'));
   us.on('error', (e) => close('upstream-' + e.code));

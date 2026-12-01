@@ -20,7 +20,7 @@ const License = require(ROOT + '/utils/NullsLicense');
 const LoginMessage = require(ROOT + '/Messaging/Messages/Client/LoginMessage');
 const ClientHello = require(ROOT + '/Messaging/Messages/Client/ModernClientHelloMessage');
 
-const cfg = { ...Store.read(ROOT + '/config.json') };
+const cfg = require(ROOT + '/lib/Config').load(ROOT);
 License.apply(cfg, ROOT);
 const acct = { ...Store.read(ROOT + '/accounts/bot-1.json') };
 acct.deviceId ||= crypto.randomBytes(16).toString('hex');
@@ -55,7 +55,13 @@ const cpk = Buffer.from(nacl.scalarMult.base(new Uint8Array(csk))); // standard 
 const MESSAGES = process.env.SHAPES
   ? process.env.SHAPES.split(';').map((s) => {
       const [p, mode] = s.split('|');
-      return { parts: p.split(',').map((x) => x.trim()).filter(Boolean), mode: mode || 'detached' };
+      return {
+        parts: p
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean),
+        mode: mode || 'detached',
+      };
     })
   : [
       { parts: ['body'], mode: 'detached' },
@@ -83,8 +89,15 @@ function frame(type, payload, ver) {
 function sealBody(body) {
   const out = execFileSync(
     'python3',
-    [ROOT + '/tools/v70-engine/engine_cli.py', 'sealk', cfg.v70CskHex, cfg.serverPublicKeyHex, cfg.v70K, body.toString('hex')],
-    { env: { ...process.env, LIBG64_PATH: cfg.libg64Path }, maxBuffer: 1 << 20 }
+    [
+      ROOT + '/tools/v70-engine/engine_cli.py',
+      'sealk',
+      cfg.v70CskHex,
+      cfg.serverPublicKeyHex,
+      cfg.v70K,
+      body.toString('hex'),
+    ],
+    { env: { ...process.env, LIBG64_PATH: cfg.libg64Path }, maxBuffer: 1 << 20 },
   );
   return Buffer.from(out.toString().trim().split(/\s+/)[0], 'hex');
 }
@@ -104,7 +117,9 @@ function runCandidate(cand) {
     const finish = (verdict) => {
       if (done) return;
       done = true;
-      try { s.destroy(); } catch {}
+      try {
+        s.destroy();
+      } catch {}
       console.log(`${verdict === 'OK' ? '*** LOGIN OK ***' : verdict.padEnd(10)}  ${tag}`);
       resolve({ tag, verdict });
     };
@@ -140,7 +155,9 @@ function runCandidate(cand) {
 }
 
 (async () => {
-  console.log(`sweeping ${SEEDS.length} seed(s) × ${MESSAGES.length} msgs = ${CANDIDATES.length} tests against ${cfg.host}:${cfg.port}`);
+  console.log(
+    `sweeping ${SEEDS.length} seed(s) × ${MESSAGES.length} msgs = ${CANDIDATES.length} tests against ${cfg.host}:${cfg.port}`,
+  );
   const wins = [];
   for (const cand of CANDIDATES) {
     const r = await runCandidate(cand);
@@ -148,6 +165,8 @@ function runCandidate(cand) {
     await new Promise((r) => setTimeout(r, 400));
   }
   console.log('\n=== DONE ===');
-  console.log(wins.length ? 'WINNERS: ' + wins.join(', ') : 'no candidate accepted (seed or field/message shape differs)');
+  console.log(
+    wins.length ? 'WINNERS: ' + wins.join(', ') : 'no candidate accepted (seed or field/message shape differs)',
+  );
   process.exit(wins.length ? 0 : 1);
 })();

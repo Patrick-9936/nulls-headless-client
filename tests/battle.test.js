@@ -53,7 +53,10 @@ test('teleport queues a short command burst and move holds a vector', async () =
     await session.start();
     await new Promise((r) => setTimeout(r, 220));
     assert.ok(bodies.length >= 3);
-    assert.ok(bodies.slice(0, 2).every((b) => b.length > 12), 'burst frames carry commands');
+    assert.ok(
+      bodies.slice(0, 2).every((b) => b.length > 12),
+      'burst frames carry commands',
+    );
     assert.equal(session.status().queued, 0);
     assert.equal(session.status().held, true);
     session.stopMove();

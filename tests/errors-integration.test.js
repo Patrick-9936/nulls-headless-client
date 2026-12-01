@@ -172,7 +172,7 @@ test('Client: неподдерживаемый cryptoMode — INVALID_CONFIG б�
       (error) => {
         assert.equal(error.code, 'INVALID_CONFIG');
         assert.equal(error.kind, 'config');
-        assert.equal(error.message, 'Этот клиент поддерживает Nulls Native19');
+        assert.equal(error.message, 'Этот клиент поддерживает nulls-native19 и v70-engine');
         assert.equal(error.details.field, 'cryptoMode');
         assert.equal(error.details.cryptoMode, 'x');
         return true;

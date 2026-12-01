@@ -127,7 +127,7 @@ function chachaXorPadded(key, nonce8, input) {
   const out = Buffer.alloc(src.length);
   const block0 = chacha20Block(key, 0n, nonce8);
   const polyKey = block0.subarray(0, 32);
-  let first = Math.min(32, src.length);
+  const first = Math.min(32, src.length);
   for (let i = 0; i < first; i++) out[i] = src[i] ^ block0[32 + i];
   let off = first,
     counter = 1n;

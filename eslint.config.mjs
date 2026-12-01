@@ -72,6 +72,28 @@ export default [
     },
   },
   {
+    // Frida-агент исполняется внутри чужого процесса: Process/Module/Interceptor
+    // и прочие имена инжектирует сам gadget, а не require.
+    files: ['tools/container-agent.js'],
+    languageOptions: {
+      globals: {
+        Process: 'readonly',
+        Module: 'readonly',
+        Interceptor: 'readonly',
+        Memory: 'readonly',
+        NativeFunction: 'readonly',
+        NativeCallback: 'readonly',
+        Thread: 'readonly',
+        ptr: 'readonly',
+        NULL: 'readonly',
+        rpc: 'readonly',
+        send: 'readonly',
+        recv: 'readonly',
+        Java: 'readonly',
+      },
+    },
+  },
+  {
     // Вендорный порт TweetNaCl (public domain, 2014): стиль `var` сохраняем как есть.
     files: ['Crypto/NaClNative19.js'],
     rules: {

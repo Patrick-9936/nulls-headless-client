@@ -44,3 +44,5 @@ coverage/
 npm-debug.log*
 
 # Nulls.js и client-license.bin закоммичены намеренно — не игнорировать.
+# Локальные секреты конфигурации (X25519-скаляр, precomputed K, хвост логина)
+config.local.json

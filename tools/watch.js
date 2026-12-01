@@ -2,7 +2,7 @@
 // Spectator launcher — a thin wrapper so the watch mode has its own entry point.
 // Everything is done by club-rush.js watch; this only explains the flags once.
 const path = require('node:path');
-const {spawn} = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const argv = process.argv.slice(2);
 
@@ -27,8 +27,8 @@ if (!argv.length || argv.includes('--help') || argv.includes('-h')) {
 const child = spawn(process.execPath, [path.join(__dirname, 'club-rush.js'), 'watch', ...argv], {
   stdio: 'inherit',
 });
-child.on('error', error => {
+child.on('error', (error) => {
   console.error(error.message);
   process.exit(1);
 });
-child.on('close', code => process.exit(code ?? 0));
+child.on('close', (code) => process.exit(code ?? 0));

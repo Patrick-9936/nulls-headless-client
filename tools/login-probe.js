@@ -78,7 +78,7 @@ global.Debugger = verbose
     }
   : { info() {}, warn() {}, error() {} };
 
-const baseConfig = { ...Store.read(path.join(ROOT, 'config.json')) };
+const baseConfig = require('../lib/Config').load(ROOT);
 
 function loadAccount(file) {
   const a = file ? Store.read(path.resolve(file), { hi: 0, lo: 0 }) : { hi: 0, lo: 0 };
@@ -103,9 +103,13 @@ function runOnce(overrides, account, timeout) {
     let settled = false;
     const result = {
       layout: config.loginLayout === 'hello' ? 'hello' : 'native',
-      body: ['libwire', 'legacy69', 'v70wire', 'v70live'].includes(config.loginBodyProfile) ? config.loginBodyProfile : 'native70',
+      body: ['libwire', 'legacy69', 'v70wire', 'v70live'].includes(config.loginBodyProfile)
+        ? config.loginBodyProfile
+        : 'native70',
       conn: config.loginConnectionValue ?? 1448,
-      b2b: config.b2b ? `${config.b2b.nonce || '-'}/${config.b2b.keyKdf}/${config.b2b.macInput}/${config.b2b.macKey}` : null,
+      b2b: config.b2b
+        ? `${config.b2b.nonce || '-'}/${config.b2b.keyKdf}/${config.b2b.macInput}/${config.b2b.macKey}`
+        : null,
       gotHello: false,
       replyType: null,
       code: null,
@@ -188,7 +192,10 @@ function runOnce(overrides, account, timeout) {
         result.loginSentMs = Date.now();
         // The seal blocks the loop for ~55s; the socket idle timer accumulated
         // during that block and would fire instantly. Restart it from here.
-        try { socket.setTimeout(0); socket.setTimeout(timeout); } catch (e) {}
+        try {
+          socket.setTimeout(0);
+          socket.setTimeout(timeout);
+        } catch (e) {}
         arm(timeout);
       }
       return ret;
@@ -282,7 +289,12 @@ function overridesFrom(extra) {
       for (const kk of keyKdf)
         for (const mi of macInput)
           for (const mk of macKey)
-            runs.push(overridesFrom({ cryptoMode: 'nulls-blake2b', b2b: { nonce: nn, keyKdf: kk, counter: 'nonce_add', macInput: mi, macKey: mk } }));
+            runs.push(
+              overridesFrom({
+                cryptoMode: 'nulls-blake2b',
+                b2b: { nonce: nn, keyKdf: kk, counter: 'nonce_add', macInput: mi, macKey: mk },
+              }),
+            );
   } else if (args.sweep) {
     const layouts = args.layout ? [args.layout] : ['native', 'hello'];
     const bodies = args.body ? [args.body] : ['libwire', 'native70', 'legacy69'];
@@ -290,7 +302,13 @@ function overridesFrom(extra) {
     for (const loginLayout of layouts)
       for (const loginBodyProfile of bodies)
         for (const loginConnectionValue of conns)
-          runs.push(overridesFrom({ loginLayout, loginBodyProfile, ...(loginConnectionValue !== undefined ? { loginConnectionValue } : {}) }));
+          runs.push(
+            overridesFrom({
+              loginLayout,
+              loginBodyProfile,
+              ...(loginConnectionValue !== undefined ? { loginConnectionValue } : {}),
+            }),
+          );
   } else {
     runs = [overridesFrom(conns[0] !== undefined ? { loginConnectionValue: conns[0] } : {})];
   }
@@ -298,7 +316,9 @@ function overridesFrom(extra) {
   const host = args.host || baseConfig.host;
   const port = Number(args.port) || baseConfig.port;
   if (!args.json) {
-    console.log(`probe -> ${host}:${port}  account=${account.hi || account.lo ? `${account.hi}/${account.lo}` : 'fresh (registration)'}  timeout=${timeout}ms`);
+    console.log(
+      `probe -> ${host}:${port}  account=${account.hi || account.lo ? `${account.hi}/${account.lo}` : 'fresh (registration)'}  timeout=${timeout}ms`,
+    );
     if (args.b2b) {
       console.log('nonce/keyKdf/macInput/macKey                     outcome   reply   code    ms');
       console.log('------------------------------------------------ --------- ------- ------- ------');
@@ -312,13 +332,20 @@ function overridesFrom(extra) {
     const r = await runOnce(ov, account, timeout);
     results.push(r);
     if (!args.json) {
-      const left = args.b2b ? (r.b2b || '').padEnd(48) : [r.layout.padEnd(8), r.body.padEnd(10), String(r.conn).padEnd(11)].join(' ');
-      const framesTxt = r.frames && r.frames.length ? `  frames=[${r.frames.map((f) => `${f.type}:${f.len}`).join(' ')}]` : '';
-      const sentTxt = r.loginBodyLen
-        ? `  body=${r.loginBodyLen}B frame=${r.loginFrameLen}B`
-        : '';
+      const left = args.b2b
+        ? (r.b2b || '').padEnd(48)
+        : [r.layout.padEnd(8), r.body.padEnd(10), String(r.conn).padEnd(11)].join(' ');
+      const framesTxt =
+        r.frames && r.frames.length ? `  frames=[${r.frames.map((f) => `${f.type}:${f.len}`).join(' ')}]` : '';
+      const sentTxt = r.loginBodyLen ? `  body=${r.loginBodyLen}B frame=${r.loginFrameLen}B` : '';
       console.log(
-        [left, r.outcome.padEnd(9), String(r.replyType ?? '').padEnd(7), String(r.code ?? '').padEnd(7), String(r.ms)].join(' ') +
+        [
+          left,
+          r.outcome.padEnd(9),
+          String(r.replyType ?? '').padEnd(7),
+          String(r.code ?? '').padEnd(7),
+          String(r.ms),
+        ].join(' ') +
           (r.error ? `   (${r.error})` : '') +
           framesTxt +
           sentTxt,
@@ -335,7 +362,10 @@ function overridesFrom(extra) {
   const replied = results.find((r) => r.firstReplyAfterHello);
   if (!args.json) {
     console.log('');
-    if (win) console.log(`ACCEPTED: layout=${win.layout} body=${win.body} conn=${win.conn} -> LoginOk. Put these in config.json.`);
+    if (win)
+      console.log(
+        `ACCEPTED: layout=${win.layout} body=${win.body} conn=${win.conn} -> LoginOk. Put these in config.json.`,
+      );
     else if (progress)
       console.log(
         `PROGRESS: layout=${progress.layout} body=${progress.body} conn=${progress.conn} got a reply (type ${progress.replyType}, code ${progress.code}) instead of a silent drop — the envelope decrypts and the body parses. Chase the code from here.`,
@@ -345,7 +375,10 @@ function overridesFrom(extra) {
         `CRYPTO OK: the server sent a reply frame (type ${replied.firstReplyAfterHello}) after Login instead of silently dropping — the v70 box is accepted. ` +
           `If it was LoginFailed (20103), read its code to fix the body; if 20104, it is LoginOk.`,
       );
-    else console.log('All combinations were silently dropped (SILENT) or blocked before login. If using cryptoMode=v70-engine, the crypto is correct, so the body content is the remaining issue; otherwise the crypto is still wrong.');
+    else
+      console.log(
+        'All combinations were silently dropped (SILENT) or blocked before login. If using cryptoMode=v70-engine, the crypto is correct, so the body content is the remaining issue; otherwise the crypto is still wrong.',
+      );
   }
   process.exitCode = win ? 0 : 1;
 })();

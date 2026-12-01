@@ -17,8 +17,8 @@ function main() {
   if (HEADER + declared > bytes.length) throw new Error('license block header does not fit the file');
   const fresh = Buffer.concat([bytes.subarray(0, HEADER), crypto.randomBytes(bytes.length - HEADER)]);
   if (fresh.readUInt16LE(56) !== declared) throw new Error('header clobbered');
-  fs.writeFileSync(file, fresh, {mode: 0o600});
-  console.log(JSON.stringify({file, size: fresh.length, header: HEADER, rotated: fresh.length - HEADER}, null, 2));
+  fs.writeFileSync(file, fresh, { mode: 0o600 });
+  console.log(JSON.stringify({ file, size: fresh.length, header: HEADER, rotated: fresh.length - HEADER }, null, 2));
 }
 
 main();

@@ -23,7 +23,10 @@ test('registration validates the exact name and waits for application confirmati
       [0, 'Modified', false],
     ]) {
       const m = new Messaging({ destroyed: false, end() {}, destroy() {} }, new Queue(), {
-        config: require('../config.json'),
+        // Это путь регистрации nulls-native19 (14600 v9). v70-engine ходит
+        // через ChangeName (10212), поэтому режим задаётся явно, а не берётся
+        // из живого config.json.
+        config: { ...require('../config.json'), cryptoMode: 'nulls-native19' },
         account: {},
         action: { mode: 'login', name: '@mynbscript' },
       });

@@ -137,7 +137,13 @@ test('TV decoding runs in the packet handler and leaves connection establishment
   let invoked = false;
   try {
     fs.copyFileSync(path.join(__dirname, '../config.json'), path.join(root, 'config.json'));
-    fs.copyFileSync(path.join(__dirname, '../client-license.bin'), path.join(root, 'client-license.bin'));
+    // Лицензия копируется под тем именем, которое прописано в конфиге:
+    // config.json переключён на client-license.bin.v70real.
+    const licenseName = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8')).clientLicensePath;
+    fs.copyFileSync(
+      path.join(__dirname, '../', licenseName || 'client-license.bin'),
+      path.join(root, licenseName || 'client-license.bin'),
+    );
     Proxy.connectSocket = () => {
       invoked = true;
     };
