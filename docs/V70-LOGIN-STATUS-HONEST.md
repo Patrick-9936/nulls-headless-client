@@ -151,3 +151,71 @@ shared → key → keystream → MAC (симметричная часть «box�
 
 Инструменты для всех трёх путей лежат в скретчпаде сессии (эмулятор
 `emulib.py`, драйверы, парсер pcap).
+
+## Поправка к прогонам логина (закрыто)
+
+Два бага в измерениях и в отправке, из-за которых выводы прошлых прогонов
+были неверными:
+
+1. **`loginLen` мерялся после seal.** В `tools/login-probe.js` длина бралась
+   из `crypto.encrypt(...)` уже после шифрования, поэтому сравнивать её с
+   длиной тела до шифрования (312 / 64) было бессмысленно. Теперь пишутся
+   `loginBodyLen` (до seal) и `loginFrameLen` (после).
+2. **`Messaging.buildLogin` терял хвостовой блок.** `encodeV70Wire()`
+   возвращает Buffer с блоком, но вызывалось `m.encode()` без перехвата
+   результата и отправлялся `m.ByteStream.getBytes()`. На провод уходило
+   60 байт вместо 312. Исправлено в `Messaging/Messaging.js`.
+
+После правок: тело 312 B, кадр 408 B, ClientHello 777 B — совпадает с живым
+капчуром `tests/fixtures/client-hello-v70-live.bin` (777 B в теле кадра).
+Сервер по-прежнему отвечает тихо, то есть стенка не в теле логина, а в
+пер-сессионной аттестации Wildcat.
+
+## Replay не работает: логин привязан к TCP-сессии (проверено)
+
+Сняли собственный кадр игры с сокета (`write`/`sendto`/`send` через Frida в
+контейнере: `game-hello.bin` 784 B, `game-login.bin` 339 B) и отправили обратно
+в отдельном соединении:
+
+```
+sending: 10100(777) 10101(332)
+server frames: 20100(32)  -> closed
+```
+
+Сервер закрывает на подлинном кадре игры. Значит фикстуры/pcap для проверки
+гипотез бесполезны: любой реплей будет SILENT.
+
+## Тело логина v70 — восстановлено байт-в-байт
+
+Профиль `v70live` (`Messaging/Messages/Client/LoginMessage.js`) воспроизводит
+235-байтовое тело из живого захвата с `Buffer.compare == 0`:
+
+```
+int32 hi | int32 lo | str passToken
+int32 70 | int32 1 | int32 877 | str contentFp(40 hex)
+str deviceModel | byte 1 | VInt 17 | str locale | str "13"
+byte 1 | int32 dataRef | str androidId(16)
+byte 0 | str openDeviceId("") | int32 conn 1388 | VInt seed | str "70.877"
++ 70 B хвоста (пустой zlib + паддинг)
+```
+
+ClientHello совпадает с game-hello: 777 B, та же лицензия 599 B, отличается
+только `memoryClass` и `timestamp`.
+
+Арифметика кадра: `332 = cpk(32) + MAC(16) + ct(284)`, тело 235 → **49 байт**
+дописываются до seal. Паддинг 0/32/49, нулями и случайными — всё SILENT:
+сервер режет конверт, а не содержимое.
+
+## Wildcat запускается headless под наш cpk
+
+`wc-run/run.c` + `glibs/` (libg.so, libwildcat.so и зависимости из APK):
+
+```
+worker({"ok": true, error_code_primary: 0})
+signed_script_size=138511  data_path=<наш cpk>
+```
+
+То есть attestation-цепочка работает без игры и без рута, но подписанный скрипт
+привязан к нашему cpk. Остаётся заставить сам скрипт установить Gum-интерсепторы
+на `ClientHello::encode` / `Login::encode` и снять clientData — то есть прогнать
+энкод libg в этом же процессе.

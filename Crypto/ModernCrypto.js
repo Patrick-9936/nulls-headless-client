@@ -7,7 +7,7 @@ const Native19 = require('./NativeCryptoPrimitives');
 // Seal the v70 login box with the native-primitive engine (tools/v70-engine).
 // The v70 box uses three custom primitives that only exist inside libg64.so, so
 // this shells out to the Python+Unicorn engine. Returns cpk || mac || ct.
-function sealWithV70Engine(config, csk, serverPk, body) {
+function sealWithV70Engine(config, csk, serverPk, body, nonce) {
   const engineDir = config.v70EngineDir || path.resolve(__dirname, '..', 'tools', 'v70-engine');
   const py = config.pythonPath || process.env.PYTHON || 'python3';
   const env = { ...process.env };
@@ -16,9 +16,17 @@ function sealWithV70Engine(config, csk, serverPk, body) {
   // stream+MAC seal only (~3s) instead of deriving K inline (~60s), which would
   // block past the server's ServerHello session window. K is valid only for the
   // matching fixed csk (config.v70CskHex).
-  const argv = config.v70K
-    ? [path.join(engineDir, 'engine_cli.py'), 'sealk', csk.toString('hex'), serverPk.toString('hex'), config.v70K, body.toString('hex')]
-    : [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex')];
+  const nonceHex = nonce && nonce.length === 24 ? nonce.toString('hex') : null;
+  let argv;
+  if (config.v70K && nonceHex) {
+    argv = [path.join(engineDir, 'engine_cli.py'), 'sealn', csk.toString('hex'), serverPk.toString('hex'), config.v70K, nonceHex, body.toString('hex')];
+  } else if (config.v70K) {
+    argv = [path.join(engineDir, 'engine_cli.py'), 'sealk', csk.toString('hex'), serverPk.toString('hex'), config.v70K, body.toString('hex')];
+  } else if (nonceHex) {
+    argv = [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex'), nonceHex];
+  } else {
+    argv = [path.join(engineDir, 'engine_cli.py'), 'seal', csk.toString('hex'), serverPk.toString('hex'), body.toString('hex')];
+  }
   const out = execFileSync(py, argv, {
     env,
     maxBuffer: 1 << 20,
@@ -116,6 +124,7 @@ module.exports = class ModernCrypto {
     const len = p.readUInt32BE(0);
     if (len > p.length - 4) throw new Error(`ServerHello session key length ${len} > payload`);
     this.sessionKey = p.subarray(4, 4 + len);
+    global.Debugger && global.Debugger.info(`serverHello raw=${p.toString('hex')} sessionKey=${this.sessionKey.toString('hex')}`);
     if (!this.sessionKey.length) throw new Error('ServerHello has empty session key');
   }
 
@@ -172,8 +181,43 @@ module.exports = class ModernCrypto {
         else if (shape === 'snonce_sk32') plain = Buffer.concat([snonce, this.clientSessionKey, body]);
         else if (shape === 'sk32') plain = Buffer.concat([this.clientSessionKey, body]);
         else if (shape === 'rnonce') plain = Buffer.concat([this.sendNonce.bytes(), body]);
+        // Live capture arithmetic: the game's sealed plaintext is 284 bytes for a
+        // 235-byte body, i.e. 1 + 24 + 24 + 235. That is a length byte, the
+        // ServerHello nonce and a 24-byte client nonce ahead of the body.
+        else if (shape === 'hello24') plain = Buffer.concat([Buffer.from([24]), snonce, crypto.randomBytes(24), body]);
+        else if (shape === 'nonce24') plain = Buffer.concat([snonce, crypto.randomBytes(24), body]);
+        // Same 24-byte value in the prefix and in the seal: the engine streams on
+        // nonce[16:24], so a mismatched prefix nonce cannot be re-derived by the
+        // server even when the envelope decrypts.
+        else if (shape === 'snonce2') plain = Buffer.concat([Buffer.from([24]), snonce, snonce, body]);
+        // Recovered from the real login frame by decrypting it with the session
+        // key: plaintext = [0x18][24B][24B][body], body at offset 49. The second
+        // 24-byte value is the per-connection client nonce and must be the same
+        // value the seal uses.
+        // Both prefix nonces are client-generated (two live sessions decrypt to
+        // two different pairs), so the burst path can build them without waiting
+        // for ServerHello.
+        else if (shape === 'snonce_last') {
+          plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), snonce, body]);
+        }
+        else if (shape === 'twononce') {
+          plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), crypto.randomBytes(24), body]);
+        }
+        else if (shape === 'game') {
+          this.clientNonceOverride = crypto.randomBytes(24);
+          plain = Buffer.concat([Buffer.from([24]), snonce, this.clientNonceOverride, body]);
+        }
         else plain = body;
-        const envelope = sealWithV70Engine(this.config, this.clientPrivateKey, this.serverPublicKey, plain);
+        // The server binds the login envelope to the ServerHello nonce, so seal
+        // against it when the session nonce is available (proven by replay: an
+        // envelope built without it is dropped in silence).
+        // Decrypting the game's own frame proved the envelope uses the static
+        // blake2b(cpk||server_pk) nonce, not the session nonce: 'session' would
+        // make the keystream diverge from what the server computes.
+        let sealNonce = null;
+        if (this.config.v70SealNonce === 'session' && snonce && snonce.length === 24) sealNonce = snonce;
+        if (this.clientNonceOverride && this.config.v70SealNonce === 'client') sealNonce = this.clientNonceOverride;
+        const envelope = sealWithV70Engine(this.config, this.clientPrivateKey, this.serverPublicKey, plain, sealNonce);
         // envelope already includes cpk; nothing to prepend.
         return envelope;
       }

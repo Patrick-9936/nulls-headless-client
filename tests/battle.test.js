@@ -25,6 +25,44 @@ test('native input bit widths and frame counters preserve the recovered little-e
   assert.deepEqual(P.vision(vision()), { tick: 15, inputAck: 3, bytes: 1 });
   assert.throws(() => P.vision(vision().subarray(0, 8)));
 });
+test('queued battle inputs ride after the counter block and validate strictly', () => {
+  const neutral = P.input(0, 0, 0);
+  assert.equal(neutral.length, 12);
+  const withMove = P.input(0, 0, 0, [{ type: 2, x: 5, y: 6 }]);
+  assert.equal(withMove.length, 15);
+  assert.deepEqual(withMove.subarray(0, 11), Buffer.from(neutral.subarray(0, 11)));
+  assert.equal(withMove[12], 2);
+  assert.throws(() => P.input(0, 0, 0, [{ type: 999, x: 0, y: 0 }]), /input type/);
+  assert.throws(() => P.input(0, 0, 0, [{ type: 2, x: 0.5, y: 0 }]), /coordinates/);
+  assert.throws(() => P.input(0, 0, 0, [{ type: 2, x: 40000, y: 0 }]), /coordinates/);
+  assert.throws(() => P.input(0, 0, 0, new Array(32).fill({ type: 2, x: 0, y: 0 })), /input list/);
+});
+test('teleport queues a short command burst and move holds a vector', async () => {
+  const server = dgram.createSocket('udp4');
+  await new Promise((r) => server.bind(0, '127.0.0.1', r));
+  const session = new Session({ host: '127.0.0.1', port: server.address().port, session: nonce });
+  const bodies = [];
+  server.on('message', (b, peer) => {
+    const p = P.packet(nonce, b);
+    bodies.push(p.payload);
+    server.send(P.frame(nonce, 24109, vision()), peer.port, peer.address);
+  });
+  try {
+    session.teleport(120, -80, { ticks: 2 });
+    session.move(10, 20);
+    await session.start();
+    await new Promise((r) => setTimeout(r, 220));
+    assert.ok(bodies.length >= 3);
+    assert.ok(bodies.slice(0, 2).every((b) => b.length > 12), 'burst frames carry commands');
+    assert.equal(session.status().queued, 0);
+    assert.equal(session.status().held, true);
+    session.stopMove();
+    assert.equal(session.status().held, false);
+  } finally {
+    session.close();
+    await new Promise((r) => server.close(r));
+  }
+});
 test('battle connection rejects truncated fields, invalid ports and unsupported encryption', () => {
   const encoded = (port = 27751, key = null) => {
     const s = new S();

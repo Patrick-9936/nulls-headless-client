@@ -82,8 +82,8 @@ const baseConfig = { ...Store.read(path.join(ROOT, 'config.json')) };
 
 function loadAccount(file) {
   const a = file ? Store.read(path.resolve(file), { hi: 0, lo: 0 }) : { hi: 0, lo: 0 };
-  a.deviceId ||= crypto.randomBytes(16).toString('hex');
-  a.openDeviceId ||= crypto.randomBytes(16).toString('hex');
+  a.deviceId ??= crypto.randomBytes(16).toString('hex');
+  a.openDeviceId ??= crypto.randomBytes(16).toString('hex');
   a.idForVendor ||= a.deviceId;
   a.androidId ||= baseConfig.androidId || crypto.randomBytes(8).toString('hex');
   return a;
@@ -103,7 +103,7 @@ function runOnce(overrides, account, timeout) {
     let settled = false;
     const result = {
       layout: config.loginLayout === 'hello' ? 'hello' : 'native',
-      body: ['libwire', 'legacy69'].includes(config.loginBodyProfile) ? config.loginBodyProfile : 'native70',
+      body: ['libwire', 'legacy69', 'v70wire', 'v70live'].includes(config.loginBodyProfile) ? config.loginBodyProfile : 'native70',
       conn: config.loginConnectionValue ?? 1448,
       b2b: config.b2b ? `${config.b2b.nonce || '-'}/${config.b2b.keyKdf}/${config.b2b.macInput}/${config.b2b.macKey}` : null,
       gotHello: false,
@@ -163,14 +163,22 @@ function runOnce(overrides, account, timeout) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => finish(result.gotHello ? 'TIMEOUT' : 'NOHELLO'), ms);
     };
-    arm(timeout);
+    // The v70 seal shells out synchronously and blocks the loop for up to a
+    // minute, so a timer armed here fires the instant the login leaves and the
+    // run looks like a TIMEOUT. Keep it generous until the send actually happens.
+    arm(timeout + 120000);
     // Watch the Login frame at the Messaging level: send() seals (a ~55 s
     // blocking Python call with the v70 engine) and only then writes, so this
     // is where "the login actually left" can be timed reliably.
     const rawEncrypt = messaging.crypto.encrypt.bind(messaging.crypto);
     messaging.crypto.encrypt = (type, payload) => {
       const out = rawEncrypt(type, payload);
-      if (type === config.packetIds.login) result.loginLen = out.length;
+      if (type === config.packetIds.login) {
+        // Body length is measured before seal, frame length after. Mixing them up
+        // produced a bogus three-way length comparison in an earlier run.
+        result.loginBodyLen = payload.length;
+        result.loginFrameLen = out.length;
+      }
       return out;
     };
     const rawSend = messaging.send.bind(messaging);
@@ -178,7 +186,9 @@ function runOnce(overrides, account, timeout) {
       const ret = rawSend(type, payload, version, onFlushed);
       if (!result.loginSentMs && type === config.packetIds.login) {
         result.loginSentMs = Date.now();
-
+        // The seal blocks the loop for ~55s; the socket idle timer accumulated
+        // during that block and would fire instantly. Restart it from here.
+        try { socket.setTimeout(0); socket.setTimeout(timeout); } catch (e) {}
         arm(timeout);
       }
       return ret;
@@ -186,6 +196,10 @@ function runOnce(overrides, account, timeout) {
     socket.on('connect', () => {
       try {
         messaging.sendPepperAuthentication();
+        // The real client bursts ClientHello and Login back-to-back, without
+        // waiting for ServerHello (proven from the pcap ordering). --burst
+        // reproduces that so ordering stops being a confounder.
+        if (args.burst) messaging.sendPepperLogin();
       } catch (e) {
         result.error = e.message;
         finish('ERROR');
@@ -236,6 +250,7 @@ function overridesFrom(extra) {
   if (args.layout) o.loginLayout = args.layout;
   if (args.body) o.loginBodyProfile = args.body;
   if (args.plain) o.v70Plaintext = args.plain;
+  if (args.burst) o.burstLogin = true;
   return { ...o, ...extra };
 }
 
@@ -299,7 +314,9 @@ function overridesFrom(extra) {
     if (!args.json) {
       const left = args.b2b ? (r.b2b || '').padEnd(48) : [r.layout.padEnd(8), r.body.padEnd(10), String(r.conn).padEnd(11)].join(' ');
       const framesTxt = r.frames && r.frames.length ? `  frames=[${r.frames.map((f) => `${f.type}:${f.len}`).join(' ')}]` : '';
-      const sentTxt = r.loginLen ? `  login=${r.loginLen}B` : '';
+      const sentTxt = r.loginBodyLen
+        ? `  body=${r.loginBodyLen}B frame=${r.loginFrameLen}B`
+        : '';
       console.log(
         [left, r.outcome.padEnd(9), String(r.replyType ?? '').padEnd(7), String(r.code ?? '').padEnd(7), String(r.ms)].join(' ') +
           (r.error ? `   (${r.error})` : '') +

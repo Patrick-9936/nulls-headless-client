@@ -1,5 +1,55 @@
 const ByteStream = require('../../../DataStream/ByteStream');
 
+// Last 70 bytes of the live v70 login body (capture: container frame.bin v118).
+// Empty zlib stream plus padding — the per-session WildCat payload does not go
+// here on this path; the server-visible gate is the signed field, not this tail.
+const V70_TAIL_HEX =
+  '0000000000000000000000000000000000000000000000000c00000000789c030000000001000000000000000000000000000000000000000000000000000000000000000000';
+
+// v70 WildCat login signature (the 10101 gate). The game signs each login with
+// tweetnacl `nacl.sign` keyed by `fromSeed(gp_key)` (script make_139 "boxFix" =
+// crypto_sign + writeByteArray) and puts the 64-byte signature in the +0x170
+// nullable byte-array field. The seed (gp_key) is recovered separately; the
+// exact signed message is swept live via config.loginSign. Off by default, so
+// behaviour is unchanged until a seed is supplied.
+//
+// config.loginSign = {
+//   enabled: bool,
+//   seedHex: 64-hex (the 32-byte Ed25519 seed / gp_key),
+//   parts:   array selecting what is signed, concatenated in order. Tokens:
+//            'body'  = login body bytes written so far (prefix up to +0x170)
+//            'snonce'= the 24-byte ServerHello nonce (signContext.snonce)
+//            'cpk'   = the 32-byte client X25519 public key
+//            'csk'   = the 32-byte client X25519 secret key
+//            'token' = account pass token (utf8)  |  'empty' = nothing
+//            default ['body']
+//   mode:    'detached' (64-byte sig, default) | 'attached' (sig || msg)
+//   field:   '0x170' (default, the nullable byte array) | 'clientDataThenSig'
+//            (keep clientData at 0x170, this is reserved for future placement)
+// }
+function loginSignatureBytes(message, bodySoFar) {
+  const ls = message.config.loginSign;
+  if (!ls || !ls.enabled || !ls.seedHex) return undefined;
+  const nacl = require('tweetnacl');
+  const seed = Buffer.from(String(ls.seedHex).replace(/\s+/g, ''), 'hex');
+  if (seed.length !== 32) throw new Error('config.loginSign.seedHex must be 32 bytes (64 hex)');
+  const kp = nacl.sign.keyPair.fromSeed(new Uint8Array(seed));
+  const sc = message.signContext || {};
+  const a = message.account || {};
+  const map = {
+    body: bodySoFar,
+    snonce: sc.snonce,
+    cpk: sc.cpk,
+    csk: sc.csk,
+    token: a.passToken || a.token ? Buffer.from(String(a.passToken || a.token), 'utf8') : Buffer.alloc(0),
+    empty: Buffer.alloc(0),
+  };
+  const parts = Array.isArray(ls.parts) && ls.parts.length ? ls.parts : ['body'];
+  const msg = Buffer.concat(parts.map((p) => (map[p] ? Buffer.from(map[p]) : Buffer.alloc(0))));
+  const sig = nacl.sign.detached(new Uint8Array(msg), kp.secretKey); // 64 bytes
+  return ls.mode === 'attached' ? Buffer.concat([Buffer.from(sig), msg]) : Buffer.from(sig);
+}
+
 // Login (10101) body encoder, 34 fields.
 //
 // Field *types* are identical to the v69 build whose login was live-verified
@@ -23,6 +73,8 @@ module.exports = class LoginMessage {
   encode() {
     const c = this.config,
       a = this.account;
+    if (c.loginBodyProfile === 'v70wire') return this.encodeV70Wire();
+    if (c.loginBodyProfile === 'v70live') return this.encodeV70Live();
     if (c.loginBodyProfile === 'libwire') return this.encodeLibWire();
     const legacy = c.loginBodyProfile === 'legacy69';
 
@@ -76,9 +128,17 @@ module.exports = class LoginMessage {
     // clientData is STATIC per version (derived by nacl.box.open of the static
     // 599B license blob with the hardcoded v70 secret key — see
     // docs/V70-WILDCAT-FINDING.md), so once obtained it is a fixed config value.
-    const clientData =
-      c.loginClientDataBase64 ?? a.loginClientDataBase64 ?? a.loginCompressedBytesBase64 ?? null;
-    this.ByteStream.writeOptionalByteArray(clientData ? Buffer.from(clientData, 'base64') : null);
+    // When a gp_key seed is configured, this field carries the per-session
+    // Ed25519 signature (the real 10101 gate); otherwise the static clientData.
+    const bodySoFar = Buffer.from(this.ByteStream.payload.subarray(0, this.ByteStream.offset));
+    const signature = loginSignatureBytes(this, bodySoFar);
+    if (signature !== undefined) {
+      this.ByteStream.writeOptionalByteArray(signature);
+    } else {
+      const clientData =
+        c.loginClientDataBase64 ?? a.loginClientDataBase64 ?? a.loginCompressedBytesBase64 ?? null;
+      this.ByteStream.writeOptionalByteArray(clientData ? Buffer.from(clientData, 'base64') : null);
+    }
     this.ByteStream.writeBoolean(false);
     this.ByteStream.writeRequiredString(''); // +0x1b0
     this.ByteStream.writeRequiredString(''); // +0x1c0
@@ -88,6 +148,79 @@ module.exports = class LoginMessage {
     this.ByteStream.writeRequiredString(''); // +0x200
     this.ByteStream.writeRequiredString(''); // base +0x90
     this.ByteStream.writeRequiredString(''); // base +0xa0
+  }
+
+  // Byte-exact reconstruction of the body the live game actually sends.
+  // Source: 235-byte capture from the container (frame.bin, v118 agent) at
+  // TitanLoginMessage::encode exit. Differences from native70 that the capture
+  // proved: accountId is two fixed Int32s, contentFp is the 40-hex content
+  // fingerprint, a "13" build tag follows the locale, there is no advertising
+  // id, the connection value is 1388, and the body ends with a 70-byte tail
+  // (empty zlib block + padding) instead of a null clientData.
+  encodeV70Live() {
+    const c = this.config,
+      a = this.account,
+      s = this.ByteStream;
+    s.writeInt(a.hi || 0);
+    s.writeInt(a.lo || 0);
+    s.writeOptionalString(a.passToken || a.token || null);
+    s.writeInt(c.clientMajor ?? c.major);
+    s.writeInt(1);
+    s.writeInt(c.clientBuild ?? c.build);
+    s.writeOptionalString(c.loginContentFpLive ?? c.fingerprintHash);
+    s.writeOptionalString(a.deviceModel ?? c.loginDeviceModel ?? '');
+    s.writeByte(1);
+    s.writeVInt(c.loginHelloTag ?? 17);
+    s.writeRequiredString(a.locale || c.locale || 'en-US');
+    s.writeRequiredString(c.loginBuildTag ?? '13');
+    s.writeByte(1);
+    s.writeInt(c.loginDataRefClass ?? 0);
+    s.writeRequiredString(a.androidId ?? c.loginAndroidId ?? '');
+    s.writeByte(0);
+    s.writeRequiredString(a.openDeviceId ?? '');
+    s.writeInt(c.loginConnectionValue ?? 1388);
+    s.writeVInt(c.loginClientSeed ?? ((c.apkSize ^ 4330295) | 0));
+    s.writeRequiredString(`${c.clientMajor ?? c.major}.${c.clientBuild ?? c.build}`);
+    const tail = Buffer.from(
+      c.loginTailV70Base64 || V70_TAIL_HEX,
+      c.loginTailV70Base64 ? 'base64' : 'hex',
+    );
+    // The live frame is 284 bytes of plaintext for a 235-byte body: 49 bytes are
+    // appended by the send layer. loginTailRandom tells us whether the server
+    // parses that tail (reply) or rejects the envelope outright (silence).
+    const pad = c.loginTailRandom
+      ? require('node:crypto').randomBytes(c.loginTailPad ?? 0)
+      : Buffer.alloc(c.loginTailPad ?? 0);
+    return Buffer.concat([Buffer.from(s.payload.subarray(0, s.offset)), tail, pad]);
+  }
+
+  // Exact v70 field order recovered from TitanLoginMessage::encode (libg 0x104befc):
+  //   0xb8 LogicLong | 0xc0 str | 0xc8 int32 major | literal 1 | 0xcc int32 minor
+  //   0xe0 str | 0xe8 str | 0x100 data-ref | 0xf0 str | 0x108 str | 0x140 VInt
+  //   then zlib block preceded by int32 BE length.
+  encodeV70Wire() {
+    const c = this.config,
+      a = this.account,
+      s = this.ByteStream,
+      zlib = require('node:zlib');
+    s.writeVInt(a.hi || 0);
+    s.writeVInt(a.lo || 0);
+    s.writeOptionalString(null); // +0xc0
+    s.writeInt(c.clientMajor ?? c.major); // +0xc8
+    s.writeInt(1); // literal
+    s.writeInt(c.clientMinor ?? c.minor); // +0xcc
+    s.writeRequiredString(c.loginClientTag ?? 'TID_WANT'); // +0xe0
+    s.writeRequiredString(c.loginDeviceModel ?? a.deviceModel ?? 'Android'); // +0xe8
+    s.writeDataReference(c.loginDataRefClass ?? 0, c.loginDataRefId ?? 0); // +0x100
+    s.writeRequiredString(c.loginExtra ?? ''); // +0xf0
+    s.writeRequiredString(c.loginBuildTag ?? '13'); // +0x108
+    s.writeVInt(c.loginFlagValue ?? 0xff000001); // +0x140
+    // Tail block is opaque: the live capture shows a 248-byte payload that is
+    // not zlib. Write it verbatim with its int32 BE length.
+    const packed = Buffer.from(c.loginTrailerBase64 || '', 'base64');
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(packed.length, 0);
+    return Buffer.concat([s.getBytes(), len, packed]);
   }
 
   // Byte-for-byte reconstruction of the real Login::encode recovered from

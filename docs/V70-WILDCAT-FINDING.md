@@ -444,3 +444,76 @@ cannot drive end-to-end without the game's native init (Context/assets) or
 defeating the anti-tamper. The only runtime-independent path left is extracting the
 gp_key seed from the apk's libNBS by reverse-engineering the obfuscated signer — a
 large RE task. The ART harness is the foundation for driving the login flow next.
+
+---
+
+## 2026-11-28 — BREAKTHROUGH: runnable decompile + seed handler executed in isolation
+
+Pivoted to extracting the gp_key seed statically by making the QuickJS-bytecode
+decompile **executable** and running just the login-sign handler.
+
+### Tooling fixes (wc-decomp/recover-wildcat.py)
+Lowered the ops the reconstructor had dropped, so the decompile runs:
+- `push_const8/const/const16 [bytecode X]` → `make_<child>([refs])` (closure creation;
+  these were ~2300 of the 3469 "emit_op fail").
+- Added: nip, nip1, dup1, dup3, rot3l/4l/5l, to_propkey, iterator_get_value_done,
+  await(sync no-op), private_symbol, delete_var, fclosure(stub), rest, invalid(throw).
+- `atom()` always emits valid JSON; unresolved const/push → `undefined`.
+- Function entry: size args/locals arrays to the **max index used** (QuickJS uses
+  arg/loc slots beyond the declared count), and **seed the operand stack with the
+  call arguments** (`stack = slice(arguments)`) — QuickJS frame convention.
+- Result: 2966 → ~600 remaining fails, all in dead crypto-data regions (opcode
+  `invalid` is "never emitted" = disassembler misalignment on ~212 data funcs).
+- `FOLD=0 OUTJS=bs-new-epoch.exec.js python3 recover_exec.py` → **unfolded, exact-order,
+  executable** build (2.1 MB). `.exec.lenient.js` = same with `read()` returning a
+  sentinel instead of throwing on TDZ, for full-trace runs.
+
+### The seed handler
+- func#464 "seeds" sets up the Signer and installs the hook on `LoginMessage::encode`;
+  its child **func#466** (reconstructs 100% clean) is the handler that reads+signs.
+- `createScript(env).createFunction(466, captures)` runs func#466 in isolation — no
+  device, no init, no game. captures = func#464's [zi, Ms=gp_key module, Gt=API, Xi,
+  Yt, bs]; globals needed: `is`, `rs`, `seek`.
+- **Extracted access map** (wc runner: /usr/tmp/wcrun/runner2.js on .exec.lenient.js):
+  ```
+  loc0 = ctx (hookArg[-1][0]; callable resolver)
+  G    = ctx.<pre106>                              // WildCat/Frida API
+  b1 = loc0( G["0x88"]["pointers"] ).0xba5d84()    // read #1 (symbol "pointers")
+  b2 = loc0( G["0x88"]["0xC0"]     ).0xba5d84()    // read #2 (0xC0)
+       → "bad n size" (null/size), "wood">3 (len), is()/rs() build, "invalid seed:" validate
+  ```
+- Carved module (prepared_flattened_gp_key_lsb.carved.so, 706160 B, flattened ELF,
+  1×PT_LOAD filesz 0xac670): **offset 0xC0 is inside .dynsym** — a symbol entry
+  st_value=0x1a0 (JNI_OnLoad) st_size=0xa8. So the seed is read from the module's own
+  symbol/code region, NOT the JPEG pixels (why the blind JPEG/DCT sweep failed).
+
+### Remaining gap
+Model ~5 native API primitives (`loc0(x)` resolve, `0xba5d84` read length, `wood` size,
+`is`/`rs` transform) — registered in libwildcat.so (10.6 MB, rebranded Frida-Gum). Then
+the runner emits the actual 32-byte seed; confirm via `tools/login-signsweep.js` live.
+
+### 2026-11-28 (cont) — core-dump decode: it's a 6-SEED signature
+Ran the headless `wc-run` meow harness: returns `Success` but installs NO hooks
+(bails before the login-sign handler), leaving a 50MB `core` with libwildcat's
+**decrypted** QuickJS atom table. Scanning the core for the self-validating keypair:
+not present (bailed before derivation). But the core decodes the obfuscated API:
+- The obfuscated "method names" (`0xba5d84`, `0xc169a0`, …) are **libg addresses**;
+  `e`/`apkSize`["0x88"][addrOrName] = NativeFunction/resolver. Real Frida methods
+  (`readByteArray`, `isNull`, `readPointer`) and tweetnacl (`crypto_sign`, `fromSeed`,
+  `seedLength`, `bad seed size`) are all present. `rs` = `ptr()`.
+- **`LoginMessage::encode` @ libg 0xe464e8**, `ClientHelloMessage::encode` @ 0x962ec0,
+  signer tag **`boxFix`**, and `'pointers,someField@LoginMessage'` (→ "pointers" is a
+  LoginMessage field the handler reads).
+- **KEY: `'expected 6 seeds plus optional options, got'` / `'expected 6 seeds, got'`** —
+  the login signature is a **custom 6-seed scheme**, NOT a single tweetnacl seed. This
+  is why every single-seed live test (incl. the 0xac308 rodata blob) was rejected.
+- Functions: **#464 "seeds"** (installs the encode hook #466, passes the gp_key module
+  wrapper as capture), **#466** (the encode hook: reads message fields + seeds, signs),
+  **#484 "expected 6 seeds, got"** (the 6-seed crypto_sign core), #139 `boxFix`.
+
+### Remaining (the build)
+Run #466/#484 in the runner with a Frida API backed by the carved gp_key module
+(readByteArray over carved bytes) + tweetnacl crypto_sign, to (a) extract the 6 seeds'
+module offsets and (b) reproduce the 6-seed signature. Signing appears pure-JS
+(tweetnacl), so libg may not be needed for the signature itself. Then rewrite
+`tools/login-signsweep.js` for the 6-seed scheme and validate live.

@@ -290,12 +290,52 @@ class Messaging {
         return;
       }
     }
+    // Nexus attestation: clientData is derived from the ServerHello challenge.
+    if (this.config.loginAttestation) {
+      try {
+        const { encodeResponse } = require('../tools/attestation');
+        const snonce = Buffer.from(this.crypto.sessionKey);
+        const variant = this.config.loginAttestationVariant || 'pad0';
+        const crypto = require('node:crypto');
+        let challenge;
+        if (variant === 'pad0') {
+          challenge = Buffer.alloc(32);
+          snonce.copy(challenge, 0, 0, Math.min(snonce.length, 32));
+        } else if (variant === 'sha256') {
+          challenge = crypto.createHash('sha256').update(snonce).digest();
+        } else if (variant === 'padrep') {
+          challenge = Buffer.alloc(32);
+          for (let i = 0; i < 32; i++) challenge[i] = snonce[i % snonce.length];
+        } else if (variant === 'raw24') {
+          challenge = snonce;
+        } else {
+          challenge = Buffer.alloc(32);
+          snonce.copy(challenge, 0, 0, Math.min(snonce.length, 32));
+        }
+        this.config.loginClientDataBase64 = encodeResponse(challenge).toString('base64');
+        Debugger.info(`attestation clientData=${this.config.loginClientDataBase64.slice(0, 24)}… snonce=${snonce.length}B`);
+      } catch (error) {
+        Debugger.error(`attestation failed: ${error.message}`);
+      }
+    }
     // RE-BODY proved v70 still uses the 34-field Login encoder, so that is the default;
     // `loginLayout` now only selects the crypto plaintext shape (see Crypto/ModernCrypto).
     const Cls = this.config.loginEncoder === 'modern' ? ModernLoginMessage : LegacyLoginMessage;
     const m = new Cls(this.config, this.account);
-    m.encode();
-    this.send(this.config.packetIds.login, m.ByteStream.getBytes());
+    // Per-session context for the v70 WildCat login signature (config.loginSign).
+    if (this.crypto) {
+      m.signContext = {
+        snonce: this.crypto.sessionKey, // 24-byte ServerHello nonce
+        cpk: this.crypto.clientPublicKey, // client X25519 public key
+        csk: this.crypto.clientPrivateKey, // client X25519 secret key
+      };
+    }
+    // encodeV70Wire() appends the opaque tail block after the ByteStream, so the
+    // body lives in the return value. Ignoring it dropped section 4 of the body:
+    // the probe sent 60 bytes where the encoder produced 312.
+    const encoded = m.encode();
+    global.Debugger && global.Debugger.info(`login profile=${this.config.loginBodyProfile} encoded=${Buffer.isBuffer(encoded)?encoded.length:'stream'} stream=${m.ByteStream.offset}`);
+    this.send(this.config.packetIds.login, Buffer.isBuffer(encoded) ? encoded : m.ByteStream.getBytes());
   }
   onLoggedIn() {
     this.keepAlive = setInterval(() => {
