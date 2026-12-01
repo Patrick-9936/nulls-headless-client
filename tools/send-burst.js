@@ -74,11 +74,20 @@ const loginFrame = frame(config.packetIds.login ?? 10101, sealed, config.loginHe
 console.log(`hello ${helloFrame.length}B  login ${loginFrame.length}B  burst`);
 
 // --- transport --------------------------------------------------------------
+const afterHello = process.argv.includes('--after');
 const socket = new net.Socket();
 let got = 0;
 const seen = [];
+let sentAfter = false;
 socket.on('data', (buf) => {
   got += buf.length;
+  // Precomputed login fired the instant ServerHello lands: rules out the case
+  // where the server closes its session window faster than a 3 s seal.
+  if (afterHello && !sentAfter && buf.length >= 2 && buf.readUInt16BE(0) === 20100) {
+    sentAfter = true;
+    socket.write(loginFrame);
+    console.log('sent precomputed login immediately after ServerHello');
+  }
   let o = 0;
   while (o + 7 <= buf.length) {
     const type = buf.readUInt16BE(o);
@@ -92,10 +101,13 @@ socket.on('data', (buf) => {
 socket.on('error', (e) => { console.log(`error ${e.code || e.message}`); finish('ERR'); });
 socket.on('close', () => finish('SILENT'));
 socket.on('connect', () => {
-  // No await, no seal, no state machine: two writes, same tick.
-  // One write, one TCP segment: the real client's first exchange arrives as a
-  // single chunk, and a server that parses the pair together would reject two
-  // separate segments.
+  if (afterHello) {
+    // Precomputed login, held until ServerHello so it leaves within microseconds
+    // of the server opening its window.
+    socket.write(helloFrame);
+    console.log('sent hello, login held until ServerHello');
+    return;
+  }
   socket.write(Buffer.concat([helloFrame, loginFrame]));
   console.log('sent hello+login back to back');
 });
