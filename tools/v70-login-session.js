@@ -25,6 +25,7 @@ const ModernClientHello = require('../Messaging/Messages/Client/ModernClientHell
 const License = require('../utils/NullsLicense');
 
 const argv = process.argv.slice(2);
+const flag = (name) => argv.includes('--' + name);
 const opt = (name, def) => {
   const i = argv.indexOf('--' + name);
   return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : def;
@@ -44,6 +45,14 @@ const abMode = opt('ab', 'random');
 const bodyMode = opt('body', 'account');
 const sendDelay = Number(opt('delay', 0));
 const host = opt('host', null);
+// csk/K можно подменить: у аккаунтов из живых сессий ключ свой, config.v70K
+// посчитан для csk из конфига и к ним не подходит.
+const cskOverride = opt('csk', null);
+const kOverride = opt('k', null);
+// --perseal: запечатать ДО подключения. Конверт от сессии не зависит,
+// а запечатывание занимает ~2 с — если у сервера короткое окно после
+// ServerHello, отправлять надо уже готовый кадр.
+const preSeal = flag('perseal');
 const port = Number(opt('port', 0)) || null;
 
 const config = Config.load(ROOT);
@@ -74,9 +83,11 @@ function bodyBytes() {
 }
 
 function seal(plaintext, nonceHex) {
+  const csk = cskOverride || config.v70CskHex;
+  const key = kOverride || config.v70K;
   const args = nonceHex
-    ? ['sealn', config.v70CskHex, config.serverPublicKeyHex, config.v70K, nonceHex, plaintext.toString('hex')]
-    : ['sealk', config.v70CskHex, config.serverPublicKeyHex, config.v70K, plaintext.toString('hex')];
+    ? ['sealn', csk, config.serverPublicKeyHex, key, nonceHex, plaintext.toString('hex')]
+    : ['sealk', csk, config.serverPublicKeyHex, key, plaintext.toString('hex')];
   const out = execFileSync('python3', [engine, ...args], { maxBuffer: 1 << 20, env: engineEnv })
     .toString()
     .trim()
@@ -106,15 +117,46 @@ function finish(extra) {
   process.exit(0);
 }
 
+let prepared = null;
+if (preSeal && nonceMode !== 'session' && bodyMode !== 'game') {
+  const { body } = bodyBytes();
+  let a;
+  let b;
+  if (abMode === 'fixture') {
+    const plain = fs.readFileSync(path.join(__dirname, 'fixtures', 'v70-live', 'login-plain-284.bin'));
+    a = plain.subarray(1, 25);
+    b = plain.subarray(25, 49);
+  } else if (abMode === 'zero') {
+    a = Buffer.alloc(24);
+    b = Buffer.alloc(24);
+  } else {
+    a = crypto.randomBytes(24);
+    b = crypto.randomBytes(24);
+  }
+  prepared = seal(Buffer.concat([Buffer.from([0x18]), a, b, body]), null);
+  note(`pre-sealed Login(${prepared.length}) before connect`);
+}
+
 function sendLogin(shNonce) {
   if (sent) return;
   sent = true;
+  if (prepared) {
+    socket.write(frame(config.packetIds?.login ?? 10101, prepared, 10));
+    note(`sent pre-sealed Login(${prepared.length})`);
+    return;
+  }
   const { body, raw } = bodyBytes();
   let a;
   let b;
   if (abMode === 'zero') {
     a = Buffer.alloc(24);
     b = Buffer.alloc(24);
+  } else if (abMode === 'fixture') {
+    // A/B из расшифрованного живого кадра: даёт побайтово тот же конверт,
+    // что игра отправила в успешной сессии.
+    const plain = fs.readFileSync(path.join(__dirname, 'fixtures', 'v70-live', 'login-plain-284.bin'));
+    a = plain.subarray(1, 25);
+    b = plain.subarray(25, 49);
   } else if (abMode === 'session') {
     a = shNonce;
     b = shNonce;
