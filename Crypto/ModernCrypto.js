@@ -200,6 +200,12 @@ module.exports = class ModernCrypto {
         else if (shape === 'snonce_last') {
           plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), snonce, body]);
         }
+        else if (shape === 'fixedab') {
+          // Reuse the exact prefix nonces recovered from a live game session: tests
+          // whether the server cares about their content at all.
+          const ab = Buffer.from(process.env.WC_AB || '', 'hex');
+          plain = Buffer.concat([Buffer.from([24]), ab.subarray(0, 24), ab.subarray(24, 48), body]);
+        }
         else if (shape === 'twononce') {
           plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), crypto.randomBytes(24), body]);
         }

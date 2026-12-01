@@ -66,7 +66,7 @@
   "loginContentFp": "invalid_files_content_update",
   "loginSeed": 2,
   "libg64Path": "/data/data/com.termux/files/home/libg64.so",
-  "v70Plaintext": "snonce_last",
+  "v70Plaintext": "twononce",
   "loginAttestation": false,
   "loginAttestationVariant": "padrep",
   "loginTrailerBase64": "Y6pRppsUbZuLzxowjHFAPU76rEEU963FxX2/t6xxCnsTX6/Lue87TFf4BTcQXV2/Ndit6P+BygaFxmQQsJw17hqDItBS0tYnB8aQEaauYxEVkhQfvZicrHtHzjNRqlV+5RRoq8K5qObnu+ZVoqNVqi4gZ/MPErsLEYKGXZnuWWJLzFYFuPHXMr9j/ZEAYy5jr+LYk+1QWWoZp3xocpiBwKJtJKvyxnlUJ/XqgOjFzgvQj1Dcqx85W2IpRxhZZRjnYabLQW0TNq39+HGXkdEBm/IpdrTiqGyfHx686eAd6J2QxxYrN+2tvPe2tn0zwY1x5HSnESRmlI4=",
