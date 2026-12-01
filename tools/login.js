@@ -107,41 +107,33 @@ messaging.onPacket = (type, payload) => {
   if (okIds.includes(type)) { result.replyType = type; finish('OK'); }
 };
 
-// Log frames by their plaintext 7-byte header; the payload is ciphertext.
+// One data handler: tap the plaintext frame headers, then hand the bytes to the
+// messaging layer and pump it. ServerHello arrives as a message and the layer
+// itself continues with the login, so nothing here sends by hand.
 let raw = Buffer.alloc(0);
 socket.on('data', (chunk) => {
-  raw = Buffer.concat([raw, chunk]);
-  while (raw.length >= 7) {
-    const f = frameType(raw, 0);
-    if (f.type === 0) break;
-    if (raw.length < 7 + f.len) break;
-    result.frames.push(`${f.type}:${f.len}`);
-    // ServerHello is plaintext-header only, so the flow can continue from the raw
-    // wire without waiting for the decrypt path.
-    if (f.type === (config.packetIds.serverHello ?? 20100) && !result.gotHello) {
-      result.gotHello = true;
-      if (!burst) {
-        try { messaging.sendPepperLogin(); } catch (e) { result.error = e.message; }
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => finish('TIMEOUT'), timeout);
-      }
+  try {
+    raw = Buffer.concat([raw, chunk]);
+    while (raw.length >= 7) {
+      const f = frameType(raw, 0);
+      if (f.type === 0) break;
+      if (raw.length < 7 + f.len) break;
+      result.frames.push(`${f.type}:${f.len}`);
+      if (f.type === (config.packetIds.serverHello ?? 20100)) result.gotHello = true;
+      raw = raw.subarray(7 + f.len);
     }
-    raw = raw.subarray(7 + f.len);
-  }
+  } catch (e) {}
+  try {
+    queue.add(chunk);
+    while (messaging.pendingJob()) messaging.update();
+  } catch (e) { result.error = e.message; }
 });
 
 socket.on('connect', () => {
   try {
     messaging.sendPepperAuthentication();
     if (burst) messaging.sendPepperLogin();
-    if (burst && !result.gotHello) {
-      // The login leaves with the hello, so the reply timer starts now.
-      timer = setTimeout(() => finish(result.gotHello ? 'TIMEOUT' : 'NOHELLO'), timeout);
-    }
-  } catch (e) {
-    result.error = e.message;
-    finish('ERROR');
-  }
+  } catch (e) { result.error = e.message; finish('ERROR'); }
 });
 socket.on('error', (e) => { result.error = e.code || e.message; finish(result.gotHello ? 'SILENT' : 'CONNFAIL'); });
 socket.on('close', () => finish(result.gotHello ? 'SILENT' : 'NOHELLO'));
