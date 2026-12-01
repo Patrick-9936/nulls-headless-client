@@ -219,3 +219,28 @@ signed_script_size=138511  data_path=<наш cpk>
 привязан к нашему cpk. Остаётся заставить сам скрипт установить Gum-интерсепторы
 на `ClientHello::encode` / `Login::encode` и снять clientData — то есть прогнать
 энкод libg в этом же процессе.
+
+## Сервер и пред-подключение (проверено на живом процессе)
+
+Перехват `connect()` в живом процессе игры показал реальную последовательность:
+
+```
+GET http://wildcat-api.royalegame.win/v2/script/daniillnull.nulls.brawlstars/70.877/release?client_pk=<cpk>
+    → 138555 B (script)
+connect 135.125.37.166:9339        ← игровой сервер (dnull), НЕ nb.nullsproxy.com
+OUT 10100 len=777 ver=0            ← ClientHello
+OUT 10101 len=332 ver=10           ← Login
+```
+
+До этого клиент ходил на `nb.nullsproxy.com:9339`. Живая игра использует
+`135.125.37.166:9339`. host исправлен.
+
+Проверено и не помогло:
+- логин на 135.125.37.166 (и обычный, и burst)          → SILENT
+- свежий аккаунт на нём                                  → SILENT
+- fetch script под наш cpk + немедленный логин (дважды)  → SILENT
+- wildcat worker внутри процесса игры под наш cpk (ok:true) → SILENT
+- логин с ключом и A/B самой игры                        → SILENT
+
+Вывод: сервер принимает логин только от той TCP-сессии, которую открыла игра.
+Ни байты кадра, ни аттестация cpk снаружи этого не меняют.

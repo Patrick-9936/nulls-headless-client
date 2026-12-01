@@ -49,7 +49,13 @@ const body = login.encode();
 if (!Buffer.isBuffer(body)) throw new Error('v70live encoder returned no buffer');
 
 // Same framing the live client uses: [u8 24][24B][24B][body].
-const plain = Buffer.concat([Buffer.from([24]), crypto.randomBytes(24), crypto.randomBytes(24), body]);
+const ab = process.env.WC_AB ? Buffer.from(process.env.WC_AB, 'hex') : null;
+const plain = Buffer.concat([
+  Buffer.from([24]),
+  ab ? ab.subarray(0, 24) : crypto.randomBytes(24),
+  ab ? ab.subarray(24, 48) : crypto.randomBytes(24),
+  body,
+]);
 
 const engineDir = config.v70EngineDir || path.join(ROOT, 'tools', 'v70-engine');
 const env = { ...process.env };

@@ -1,5 +1,5 @@
 {
-  "host": "nb.nullsproxy.com",
+  "host": "135.125.37.166",
   "port": 9339,
   "appBinaryVersion": "70.877",
   "fingerprintHash": "7a43eaf696d48fa587fcf76c8518b5a792ecf65d",
@@ -60,7 +60,7 @@
   "appPackage": "daniillnull.nulls.brawlstars",
   "apkSize": 1360688785,
   "clientLicensePath": "client-license.bin.v70real",
-  "memoryClass": "random",
+  "memoryClass": "high_memory",
   "loginModificationIds": [],
   "androidId": "9e4854e16d9cb977",
   "loginContentFp": "invalid_files_content_update",
