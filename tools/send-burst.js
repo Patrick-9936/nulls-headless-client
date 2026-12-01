@@ -87,8 +87,10 @@ socket.on('error', (e) => { console.log(`error ${e.code || e.message}`); finish(
 socket.on('close', () => finish('SILENT'));
 socket.on('connect', () => {
   // No await, no seal, no state machine: two writes, same tick.
-  socket.write(helloFrame);
-  socket.write(loginFrame);
+  // One write, one TCP segment: the real client's first exchange arrives as a
+  // single chunk, and a server that parses the pair together would reject two
+  // separate segments.
+  socket.write(Buffer.concat([helloFrame, loginFrame]));
   console.log('sent hello+login back to back');
 });
 const timer = setTimeout(() => finish('TIMEOUT'), timeout);
