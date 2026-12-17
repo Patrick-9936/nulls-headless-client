@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/badge/node-%E2%89%A520-brightgreen)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Клиент протокола **Nulls Brawl 69.252** для Node.js: аккаунты, клубы, лобби, друзья,
+Клиент протокола **Nulls Brawl 70.877** для Node.js: аккаунты, клубы, лобби, друзья,
 наблюдение за боями и несколько онлайн-сессий одновременно. Без игры, без root, без
 правки APK — только сеть и протокол.
 
@@ -27,7 +27,8 @@
 | Интерфейс | интерактивное меню, CLI, четыре языка (ru / en / tr / zh), JSON-вывод для скриптов |
 | Связка | Nulls Connect: PIN на e-mail, bearer-токен, bind игрового аккаунта |
 
-Что проверено на живом сервере, а что нет — [`docs/VERIFICATION.md`](docs/VERIFICATION.md) и
+Что проверено на v70 и живом сервере, а что пока нет — [`docs/VERIFICATION-v70.md`](docs/VERIFICATION-v70.md),
+история проверок — [`docs/VERIFICATION.md`](docs/VERIFICATION.md) и
 `node Program.js features`.
 
 ## Быстрый старт
@@ -61,7 +62,7 @@ node TUI.js
 
 ```sh
 pkg install nodejs unzip
-unzip /sdcard/Download/nulls-headless-client-0.3.2.zip -d "$HOME"
+unzip /sdcard/Download/nulls-headless-client-0.3.4.zip -d "$HOME"
 cd ~/nulls-headless-client-0.3.4
 node Program.js create-account --account accounts/bot-1.json --name 'МойБот' --once
 node Program.js login --account accounts/bot-1.json

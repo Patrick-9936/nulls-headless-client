@@ -15,11 +15,11 @@ function readHello(c) {
   s.set(s.getBytes());
   return s;
 }
-test('Nulls Hello includes the APK version, authentic license and current metadata', () => {
+test('Nulls v70 Hello includes the APK version, authentic license and current metadata', () => {
   const s = readHello(config());
   assert.deepEqual(
     Array.from({ length: 5 }, () => s.readInt()),
-    [2, 59, 69, 0, 252],
+    [2, 60, 70, 0, 877],
   );
   assert.equal(s.readOptionalString(), base.fingerprintHash);
   assert.equal(s.readInt(), 2);
@@ -35,14 +35,16 @@ test('Nulls Hello includes the APK version, authentic license and current metada
   assert.equal(m.connection, 'Keep-Alive');
   assert.ok(Math.abs(Date.now() - m.timestamp) < 10000);
   assert.equal(s.offset + n, s.payload.length);
+  // This 699-byte headless extra is accepted live; the mobile capture's opaque extra is 701 bytes.
+  assert.equal(n, 699);
 });
-test('Downloadable content updates preserve the Hello APK tuple', () => {
+test('Downloadable content updates preserve the v70 APK Hello tuple', () => {
   const s = readHello({ ...config(), major: 70, minor: 999, build: 1 });
   s.readInt();
   s.readInt();
-  assert.deepEqual([s.readInt(), s.readInt(), s.readInt()], [69, 0, 252]);
+  assert.deepEqual([s.readInt(), s.readInt(), s.readInt()], [70, 0, 877]);
 });
-test('Nulls Login preserves the saved token and includes the APK size seed', () => {
+test('Nulls Login preserves the saved token and includes the v70 APK-size seed', () => {
   const c = config(),
     l = new Login(c, { passToken: 'test-token' });
   l.encode();
@@ -50,7 +52,7 @@ test('Nulls Login preserves the saved token and includes the APK size seed', () 
   s.set(s.getBytes());
   s.readLong();
   assert.equal(s.readOptionalString(), 'test-token');
-  assert.deepEqual([s.readInt(), s.readInt(), s.readInt()], [69, 1, 252]);
+  assert.deepEqual([s.readInt(), s.readInt(), s.readInt()], [70, 1, 877]);
   assert.equal(s.readOptionalString(), c.fingerprintHash);
   s.readOptionalString();
   s.readVInt();
@@ -63,8 +65,8 @@ test('Nulls Login preserves the saved token and includes the APK size seed', () 
   s.readBoolean();
   s.readOptionalString();
   assert.equal(s.readInt(), 1448);
-  assert.equal(s.readVInt(), (1267993744 ^ 4330295) | 0);
-  assert.equal(s.readOptionalString(), '69.252');
+  assert.equal(s.readVInt(), (base.apkSize ^ 4330295) | 0);
+  assert.equal(s.readOptionalString(), '70.877');
 });
 test('Login frame uses version 10 and Hello uses version 0', () => {
   const Messaging = require('../Messaging/Messaging'),
