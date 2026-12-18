@@ -10,12 +10,11 @@
   "keyVersion": 60,
   "serverPublicKeyHex": "656AA590749960FCFD2A8567A21AC610753DDCF37CA185966F2AEC372B0E8656",
   "cryptoMode": "nulls-native19",
-  "loginLayout": "legacy",
+  "loginLayout": "hello",
+  "loginEncoder": "legacy",
   "deviceType": 2,
   "appStore": 2,
   "promonPadSize": 0,
-  "preferredLanguage": "en",
-  "locale": "ru-RU",
   "uiLanguage": "auto",
   "storefrontCountryCode": "",
   "storefrontId": "",
@@ -44,18 +43,21 @@
     "spectateFailed": 24105
   },
   "notes": {
-    "status": "See docs/VERIFICATION.md for live results and unsupported operations. No accounts bundled.",
+    "status": "v70.877.23 — рабочий headless-вход; см. docs/V70-STATUS.md",
     "sdk": "Nulls Native19 protocol; no official Supercell SDK."
   },
-  "bootstrapKeyVersion": 59,
+  "bootstrapKeyVersion": 60,
   "bootstrapProtocolVersion": 2,
   "clientMajor": 70,
   "clientMinor": 0,
   "clientBuild": 877,
-  "bootstrapContentHash": "lilmuff1",
   "loginHeaderVersion": 10,
   "defaultAge": null,
   "appPackage": "daniillnull.nulls.brawlstars",
   "apkSize": 1360688785,
-  "clientLicensePath": "client-license.bin"
+  "clientLicensePath": "client-license.bin",
+  "loginSeed": 1364747686,
+  "loginConnectionValue": 32767,
+  "loginCompressedBytesBase64": "AAAAAHicAwAAAAAB",
+  "loginNonceRandom": false
 }

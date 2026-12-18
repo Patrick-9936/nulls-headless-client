@@ -277,7 +277,12 @@ class Messaging {
     this.send(this.config.packetIds.clientHello, m.ByteStream.getBytes());
   }
   sendPepperLogin() {
-    if (this.config.cryptoMode === 'native19') {
+    // The challenge response is only consumed by the `hello` plaintext layout
+    // (Crypto/ModernCrypto.encrypt, layout === 'hello'). With the native layout the
+    // envelope is [VInt len][body][clientNonce] and the response never reaches the wire,
+    // so requiring the SDK bridge here aborted the login before it was even sent.
+    const needsChallenge = this.config.cryptoMode === 'native19' && this.config.loginLayout === 'hello';
+    if (needsChallenge) {
       try {
         const AndroidChallengeBridge = require('../Crypto/AndroidChallengeBridge');
         const response = new AndroidChallengeBridge(this.root).respond(this.crypto.sessionKey);
@@ -289,8 +294,26 @@ class Messaging {
         this.close('SDK challenge processing failed');
         return;
       }
+    } else if (this.config.loginLayout === 'hello') {
+      // The 24-byte field after the 0x18 byte is not the ServerHello value but a
+      // deterministic function of it: the Wildcat script XORs the six LE u32 words of
+      // the token with six u32 outputs of an in-script simulation (FNV-1a of the
+      // scenario results). The vendored oracle in lib/resp/fast_oracle.js computes it.
+      const t0 = Date.now();
+      const tokenHex = Buffer.from(this.crypto.sessionKey).toString('hex');
+      try {
+        const { computeResp } = require('../lib/resp/fast_oracle.js');
+        const resp = computeResp(Buffer.from(tokenHex, 'hex')).resp;
+        Debugger.info(`resp computed in ${Date.now() - t0} ms`);
+        this.crypto.setChallengeResponse(resp);
+      } catch (error) {
+        Debugger.warn('resp oracle failed: ' + error.message);
+        this.crypto.setChallengeResponse(this.crypto.sessionKey);
+      }
     }
-    const Cls = this.config.loginLayout === 'legacy' ? LegacyLoginMessage : ModernLoginMessage;
+    // RE-BODY proved v70 still uses the 34-field Login encoder, so that is the default;
+    // `loginLayout` now only selects the crypto plaintext shape (see Crypto/ModernCrypto).
+    const Cls = this.config.loginEncoder === 'modern' ? ModernLoginMessage : LegacyLoginMessage;
     const m = new Cls(this.config, this.account);
     m.encode();
     this.send(this.config.packetIds.login, m.ByteStream.getBytes());
