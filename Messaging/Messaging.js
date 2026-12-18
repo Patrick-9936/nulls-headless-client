@@ -277,10 +277,6 @@ class Messaging {
     this.send(this.config.packetIds.clientHello, m.ByteStream.getBytes());
   }
   sendPepperLogin() {
-    // The challenge response is only consumed by the `hello` plaintext layout
-    // (Crypto/ModernCrypto.encrypt, layout === 'hello'). With the native layout the
-    // envelope is [VInt len][body][clientNonce] and the response never reaches the wire,
-    // so requiring the SDK bridge here aborted the login before it was even sent.
     const needsChallenge = this.config.cryptoMode === 'native19' && this.config.loginLayout === 'hello';
     if (needsChallenge) {
       try {
@@ -294,25 +290,66 @@ class Messaging {
         this.close('SDK challenge processing failed');
         return;
       }
-    } else if (this.config.loginLayout === 'hello') {
-      // The 24-byte field after the 0x18 byte is not the ServerHello value but a
-      // deterministic function of it: the Wildcat script XORs the six LE u32 words of
-      // the token with six u32 outputs of an in-script simulation (FNV-1a of the
-      // scenario results). The vendored oracle in lib/resp/fast_oracle.js computes it.
-      const t0 = Date.now();
-      const tokenHex = Buffer.from(this.crypto.sessionKey).toString('hex');
-      try {
-        const { computeResp } = require('../lib/resp/fast_oracle.js');
-        const resp = computeResp(Buffer.from(tokenHex, 'hex')).resp;
-        Debugger.info(`resp computed in ${Date.now() - t0} ms`);
-        this.crypto.setChallengeResponse(resp);
-      } catch (error) {
-        Debugger.warn('resp oracle failed: ' + error.message);
-        this.crypto.setChallengeResponse(this.crypto.sessionKey);
-      }
+      this._sendLoginMessage();
+      return;
     }
-    // RE-BODY proved v70 still uses the 34-field Login encoder, so that is the default;
-    // `loginLayout` now only selects the crypto plaintext shape (see Crypto/ModernCrypto).
+    if (this.config.loginLayout === 'hello') {
+      if (this.config.scriptCheck === false) {
+        this._prepareRespAndSendLogin(null);
+        return;
+      }
+      const watch = require('../lib/resp/script_watch.js');
+      const pending = this.scriptState || watch.ensureScriptState({ root: this.root, config: this.config });
+      Promise.resolve(pending).then(
+        (report) => {
+          if (this.closing || this._socket?.destroyed) return;
+          this._prepareRespAndSendLogin(report);
+        },
+        (error) => {
+          if (this.closing || this._socket?.destroyed) return;
+          this._prepareRespAndSendLogin({
+            ok: false,
+            status: 'error',
+            changed: false,
+            warning: `Wildcat script check failed: ${error.message}; using vendored oracle`,
+            error: error.message,
+          });
+        },
+      );
+      return;
+    }
+    this._sendLoginMessage();
+  }
+  _prepareRespAndSendLogin(report) {
+    if (this.closing || this._socket?.destroyed) return;
+    const watch = require('../lib/resp/script_watch.js');
+    const warning = watch.warnOnceForLogin(report);
+    if (warning) Debugger.warn(warning);
+    const t0 = Date.now();
+    const token = Buffer.from(this.crypto.sessionKey);
+    const changed = report && report.status === 'changed';
+    try {
+      let oracle;
+      if (changed) {
+        oracle = report._internal && report._internal.oracle;
+        if (!oracle) throw new Error(report.error || 'runtime oracle unavailable for fetched script');
+      } else {
+        oracle = require('../lib/resp/fast_oracle.js').vendoredOracle();
+      }
+      const resp = oracle.computeResp(token).resp;
+      Debugger.info(`resp computed in ${Date.now() - t0} ms${changed ? ' (fetched script)' : ''}`);
+      this.crypto.setChallengeResponse(resp);
+    } catch (error) {
+      Debugger.error(
+        `Wildcat script changed: resp oracle may be stale — runtime resp oracle failed: ${error.message}; run \`node Program.js script-check\``,
+      );
+      process.exitCode = 1;
+      this.close('resp oracle failed');
+      return;
+    }
+    this._sendLoginMessage();
+  }
+  _sendLoginMessage() {
     const Cls = this.config.loginEncoder === 'modern' ? ModernLoginMessage : LegacyLoginMessage;
     const m = new Cls(this.config, this.account);
     m.encode();
@@ -514,6 +551,7 @@ class Messaging {
     return v & 0xffff;
   }
   send(type, payload, version = undefined, onFlushed = undefined) {
+    if (type === this.config.packetIds.login) this.loginSent = true;
     const header = Buffer.alloc(7);
     header.writeUInt16BE(type, 0);
     let encrypted;

@@ -9,6 +9,7 @@ account.json
 .sdk-runtime/
 .nulls-single-*/
 PacketsDumps/
+lib/resp/script.new.json
 *.lock
 *.log
 *.pid
