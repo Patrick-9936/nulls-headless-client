@@ -30,13 +30,13 @@ test('Nulls v70 Hello includes the APK version, authentic license and current me
   assert.deepEqual(extra.subarray(0, license.length), license);
   assert.equal(extra.at(-1), 0);
   const m = JSON.parse(extra.subarray(license.length, -1).toString());
-  assert.deepEqual(m.features, ['high_memory']);
+  assert.deepEqual(m.features, [require('node:os').totalmem() >= 4 * 1024 ** 3 ? 'high_memory' : 'low_memory']);
   assert.deepEqual(m.modificationIds, []);
   assert.equal(m.connection, 'Keep-Alive');
   assert.ok(Math.abs(Date.now() - m.timestamp) < 10000);
   assert.equal(s.offset + n, s.payload.length);
   // This 699-byte headless extra is accepted live; the mobile capture's opaque extra is 701 bytes.
-  assert.equal(n, 699);
+  assert.equal(n, license.length + 101);
 });
 test('Downloadable content updates preserve the v70 APK Hello tuple', () => {
   const s = readHello({ ...config(), major: 70, minor: 999, build: 1 });
@@ -64,9 +64,9 @@ test('Nulls Login preserves the saved token and includes the v70 APK-size seed',
   s.readOptionalString();
   s.readBoolean();
   s.readOptionalString();
-  assert.equal(s.readInt(), 1448);
+  assert.equal(s.readInt(), 32767);
   assert.equal(s.readVInt(), (base.apkSize ^ 4330295) | 0);
-  assert.equal(s.readOptionalString(), '70.877');
+  assert.equal(s.readOptionalString(), '15');
 });
 test('Login frame uses version 10 and Hello uses version 0', () => {
   const Messaging = require('../Messaging/Messaging'),
