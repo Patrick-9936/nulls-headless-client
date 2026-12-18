@@ -5,6 +5,34 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [0.4.0] — 2026-12-18
+
+### Добавлено
+- **Вход на v70.877 работает**: логин и регистрация гостя проходят, сервер выдаёт
+  `20104 LoginOk`, `24101` дома и уводит в онлайн.
+- **`resp` = f(токен ServerHello)**: 24-байтовое поле в плейнтексте логина вычисляется
+  вендоренным оракулом (`lib/resp/`, из разобранного Wildcat-скрипта: XOR шести LE u32
+  токена с шестью FNV-1a-32 от детерминированной симуляции). Считает ~0.9 с.
+- **Device ID на аккаунт**: вместо общей константы генерируется `[A-Z0-9]{10}` и
+  сохраняется в `accounts/*.json`; старые аккаунты получают свой при первом входе.
+- **`memoryClass` из `os.totalmem()`** и **`locale`/`preferredLanguage` из языка клиента**
+  (`ru→ru-RU`, `en→en-US`, `tr→tr-TR`, `zh→zh-CN`).
+
+### Изменено
+- `config.json`: `loginLayout: "hello"`, `loginSeed` = `apkSize ^ 4330295`, `loginConnectionValue 32767`,
+  `loginCompressedBytesBase64`, `loginNonceRandom: false`, `build: 23`, fingerprint `94289fa5…`.
+- `Messaging/Messaging.js`: логин собирает `resp` оракулом; убран отладочный мусор.
+- `Crypto/ModernCrypto.js`: `loginNonceRandom`, фиксированный ключ, варианты nonce.
+- `utils/NullsLicense.js`: `helloFeatures`/`helloConnection`/`helloModificationIds`,
+  лицензия — 622-байтовый APK signing block entry (`id 0x544e3713`).
+- Убраны `bootstrapContentHash`, `androidId`, `loginContentFp`, `loginFlagB` и прочие
+  экспериментальные ключи.
+
+### Исправлено
+- `serverKeyFromHello: "full32"` больше не подменяет публичный ключ сервера; без этого
+  сервер не мог открыть `10101` и молча закрывал соединение.
+- Тесты `tests/hello-wire.test.js` приведены к живым формам v70.
+
 ## [0.3.4] — 2026-11-21
 
 ### Добавлено
