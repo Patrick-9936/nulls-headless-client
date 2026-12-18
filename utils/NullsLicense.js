@@ -1,6 +1,17 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { AppError, codes, fromFilesystem } = require('../lib/Errors');
+
+// Device class for the ClientHello extra: >= 4 GiB RAM is high_memory, everything
+// else (including devices where os.totalmem() is unavailable) is low_memory.
+function detectMemoryClass() {
+  try {
+    return os.totalmem() >= 4 * 1024 ** 3 ? 'high_memory' : 'low_memory';
+  } catch {
+    return 'low_memory';
+  }
+}
 
 function apply(config, root) {
   const file = path.resolve(root, config.clientLicensePath || 'client-license.bin');
@@ -28,15 +39,23 @@ function apply(config, root) {
     });
   }
   config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
+  const memoryClass =
+    config.memoryClass === 'low_memory' || config.memoryClass === 'high_memory'
+      ? config.memoryClass
+      : detectMemoryClass();
+  config.memoryClass = memoryClass;
   config.createHelloExtra = () =>
     Buffer.concat([
       license,
       Buffer.from(
         JSON.stringify({
-          features: ['high_memory'],
+          features: config.helloFeatures || [memoryClass],
           timestamp: Date.now(),
-          connection: 'Keep-Alive',
-          modificationIds: [],
+          connection: config.helloConnection || 'Keep-Alive',
+          // The shipped mod serialises a Java Object[] here, which lands on the wire as
+          // "[Ljava.lang.Object;@xxxxxx". Configurable via helloModificationIds when needed.
+          modificationIds:
+            config.helloModificationIds !== undefined ? config.helloModificationIds : [],
         }) + '\0',
       ),
     ]);

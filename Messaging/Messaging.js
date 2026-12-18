@@ -277,7 +277,8 @@ class Messaging {
     this.send(this.config.packetIds.clientHello, m.ByteStream.getBytes());
   }
   sendPepperLogin() {
-    if (this.config.cryptoMode === 'native19') {
+    const needsChallenge = this.config.cryptoMode === 'native19' && this.config.loginLayout === 'hello';
+    if (needsChallenge) {
       try {
         const AndroidChallengeBridge = require('../Crypto/AndroidChallengeBridge');
         const response = new AndroidChallengeBridge(this.root).respond(this.crypto.sessionKey);
@@ -289,8 +290,21 @@ class Messaging {
         this.close('SDK challenge processing failed');
         return;
       }
+      this._sendLoginMessage();
+      return;
     }
-    const Cls = this.config.loginLayout === 'legacy' ? LegacyLoginMessage : ModernLoginMessage;
+    if (this.config.loginLayout === 'hello') {
+      // The 24-byte field after the 0x18 length byte echoes the ServerHello value.
+      // NOTE: on v70.877 the live server expects a derived value here; that derivation
+      // is not part of this public repository.
+      this.crypto.setChallengeResponse(this.crypto.sessionKey);
+      this._sendLoginMessage();
+      return;
+    }
+    this._sendLoginMessage();
+  }
+  _sendLoginMessage() {
+    const Cls = this.config.loginEncoder === 'modern' ? ModernLoginMessage : LegacyLoginMessage;
     const m = new Cls(this.config, this.account);
     m.encode();
     this.send(this.config.packetIds.login, m.ByteStream.getBytes());
@@ -491,6 +505,7 @@ class Messaging {
     return v & 0xffff;
   }
   send(type, payload, version = undefined, onFlushed = undefined) {
+    if (type === this.config.packetIds.login) this.loginSent = true;
     const header = Buffer.alloc(7);
     header.writeUInt16BE(type, 0);
     let encrypted;
