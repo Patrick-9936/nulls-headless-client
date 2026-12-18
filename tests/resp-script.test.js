@@ -30,7 +30,9 @@ test('container parser reproduces the vendored script data', () => {
   assert.deepStrictEqual(parsed, asset.data);
 });
 
-test('runScript executes bytecode through the general runtime path', () => {
+// The general (non-AOT) VM path allocates heavily and takes ~40 s; it OOMs a 2-3 GB device.
+// Run explicitly with NB_HEAVY_TESTS=1 on a machine with enough RAM.
+test('runScript executes bytecode through the general runtime path', { skip: process.env.NB_HEAVY_TESTS !== '1' }, () => {
   const { runScript } = require('../lib/resp/fast_oracle');
   const { loadAsset } = require('../lib/resp/asset');
   const asset = loadAsset();
