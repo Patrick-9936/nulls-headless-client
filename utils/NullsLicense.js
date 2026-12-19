@@ -44,19 +44,16 @@ function apply(config, root) {
       ? config.memoryClass
       : detectMemoryClass();
   config.memoryClass = memoryClass;
-  config.createHelloExtra = () =>
-    Buffer.concat([
-      license,
-      Buffer.from(
-        JSON.stringify({
-          features: config.helloFeatures || [memoryClass],
-          timestamp: Date.now(),
-          connection: config.helloConnection || 'Keep-Alive',
-          // modificationIds приходит только из модов Nulls; на чистом клиенте поля
-          // в JSON нет. При необходимости включается через config.helloModificationIds.
-        }) + '\0',
-      ),
-    ]);
+  config.createHelloExtra = () => {
+    const hello = {
+      features: config.helloFeatures || [memoryClass],
+      timestamp: Date.now(),
+      connection: config.helloConnection || 'Keep-Alive',
+    };
+    // The real client only sends modificationIds when Nulls mods inject it; omit by default.
+    if (config.helloModificationIds !== undefined) hello.modificationIds = config.helloModificationIds;
+    return Buffer.concat([license, Buffer.from(JSON.stringify(hello) + '\0')]);
+  };
   return config;
 }
 

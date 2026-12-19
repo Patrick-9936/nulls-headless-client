@@ -331,7 +331,9 @@ class Messaging {
     try {
       let oracle;
       if (changed) {
-        oracle = report._internal && report._internal.oracle;
+        const internal = report._internal;
+        const factory = internal && (internal.getOracle || (internal.oracle ? () => internal.oracle : null));
+        oracle = factory ? factory() : null;
         if (!oracle) throw new Error(report.error || 'runtime oracle unavailable for fetched script');
       } else {
         oracle = require('../lib/resp/fast_oracle.js').vendoredOracle();

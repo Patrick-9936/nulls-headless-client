@@ -75,20 +75,187 @@ test('script-check reports unchanged live shape and changed script writes script
     });
     assert.equal(changed.status, 'changed');
     assert.equal(changed.changed, true);
-    assert.equal(changed.warning, 'Wildcat script changed: resp oracle may be stale');
+    assert.match(changed.warning, /^Wildcat script changed: resp oracle may be stale — /);
+    assert.match(changed.warning, /resp logic unchanged; no function\/atom changes detected/);
+    assert.equal(changed.changeScope.respChanged, false);
     assert.equal(changed.saved, 'lib/resp/script.new.json');
+    assert.equal(changed.diff, 'lib/resp/script.diff.json');
     assert.equal(changed.runtimeReady, true);
+    assert.equal(changed.runtime, 'fetched-vm');
+    assert.equal(changed.dynamic.loaded, false);
     assert.equal(changed.fetched, changedHash);
     assert.ok(changed.instructions.some((line) => line.includes('scripts/pack_resp_asset.js')));
+    assert.ok(changed.instructions.some((line) => line.includes('resp-rebuild')));
     const saved = JSON.parse(fs.readFileSync(path.join(root, 'lib/resp/script.new.json'), 'utf8'));
     assert.equal(saved.sourceHash, changedHash);
     assert.equal(saved.funcs.length, 607);
+    const diffFile = JSON.parse(fs.readFileSync(path.join(root, 'lib/resp/script.diff.json'), 'utf8'));
+    assert.equal(diffFile.vendoredHash, asset.sourceHash);
+    assert.equal(diffFile.fetchedHash, changedHash);
+    assert.equal(diffFile.respChanged, false);
+    assert.match(diffFile.summary, /resp logic unchanged/);
     const warning = watch.loginWarningText(changed);
     assert.match(warning, /Wildcat script changed: resp oracle may be stale/);
+    assert.match(warning, /Change scope: resp logic unchanged/);
     assert.match(warning, /lib\/resp\/script\.new\.json/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('dynamic asset matching the fetched hash selects the AOT path without building an engine', async () => {
+  const watch = require('../lib/resp/script_watch');
+  const { loadAsset, encodeAssetBuffer } = require('../lib/resp/asset');
+  const { hashDecoded } = require('../lib/resp/container');
+  const asset = loadAsset();
+  const raw = Buffer.from(asset.raw);
+  raw[20] ^= 0x5a;
+  const changedHash = hashDecoded(raw);
+  assert.notEqual(changedHash, asset.sourceHash);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nulls-script-dynamic-'));
+  try {
+    const dynDir = path.join(root, 'lib/resp');
+    fs.mkdirSync(dynDir, { recursive: true });
+    // Tiny stub asset: only the header fields matter for loadDynamicAsset; no script data/heavy JS.
+    const stubBuf = encodeAssetBuffer({
+      sourceHash: changedHash,
+      raw: null,
+      data: { funcs: [], atoms: [], root: 0, module: '/stub' },
+      builtin: [],
+      opc: [],
+      aotSource: "'use strict'; module.exports = { fns: {} };",
+      fastSource: null,
+      aotHash: changedHash,
+    });
+    fs.writeFileSync(path.join(dynDir, 'script.dynamic.bin'), stubBuf);
+    const report = await watch.checkScript({
+      root,
+      config: {},
+      fetchCheckImpl: async () => ({ status: 200, selection: 0, body: { selection: 0 } }),
+      fetchScriptImpl: async () => ({ raw, sourceHash: changedHash, status: 200 }),
+    });
+    assert.equal(report.status, 'changed');
+    assert.equal(report.runtime, 'dynamic-aot');
+    assert.equal(report.runtimeReady, true);
+    assert.equal(report.dynamic.loaded, true);
+    assert.equal(report._internal.oracle, null, 'oracle is created lazily');
+    assert.equal(typeof report._internal.getOracle, 'function');
+    assert.ok(report.instructions.some((line) => /Fast AOT oracle loaded/.test(line)));
+    assert.ok(!report.instructions.some((line) => line.includes('~41 s')));
+
+    // Wrong sourceHash in the dynamic asset must be ignored (falls back to interpreter path).
+    const stale = encodeAssetBuffer({
+      sourceHash: 'f'.repeat(64),
+      raw: null,
+      data: { funcs: [], atoms: [], root: 0, module: '/stub' },
+      builtin: [],
+      opc: [],
+      aotSource: "'use strict'; module.exports = { fns: {} };",
+      fastSource: null,
+      aotHash: 'f'.repeat(64),
+    });
+    fs.writeFileSync(path.join(dynDir, 'script.dynamic.bin'), stale);
+    const staleReport = await watch.checkScript({
+      root,
+      config: {},
+      fetchCheckImpl: async () => ({ status: 200, selection: 0, body: { selection: 0 } }),
+      fetchScriptImpl: async () => ({ raw, sourceHash: changedHash, status: 200 }),
+    });
+    assert.equal(staleReport.runtime, 'fetched-vm');
+    assert.equal(staleReport.dynamic.loaded, false);
+    assert.equal(staleReport._internal.oracle, null);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dynamic AOT asset computes resp for a changed hash', { skip: process.env.NB_HEAVY_TESTS !== '1' }, async () => {
+  const watch = require('../lib/resp/script_watch');
+  const { loadAsset, encodeAssetBuffer } = require('../lib/resp/asset');
+  const { hashDecoded } = require('../lib/resp/container');
+  const asset = loadAsset();
+  const raw = Buffer.from(asset.raw);
+  raw[20] ^= 0x77;
+  const changedHash = hashDecoded(raw);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nulls-script-dynamic-heavy-'));
+  try {
+    const dynDir = path.join(root, 'lib/resp');
+    fs.mkdirSync(dynDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dynDir, 'script.dynamic.bin'),
+      encodeAssetBuffer({
+        sourceHash: changedHash,
+        raw: null,
+        data: asset.data,
+        builtin: asset.data.builtin,
+        opc: asset.data.opc,
+        aotSource: asset.aotSource,
+        fastSource: asset.fastSource,
+        aotHash: changedHash,
+      }),
+    );
+    const report = await watch.checkScript({
+      root,
+      config: {},
+      fetchCheckImpl: async () => ({ status: 200, selection: 0, body: { selection: 0 } }),
+      fetchScriptImpl: async () => ({ raw, sourceHash: changedHash, status: 200 }),
+    });
+    assert.equal(report.runtime, 'dynamic-aot');
+    const oracle = report._internal.getOracle();
+    assert.equal(oracle.runtime, 'dynamic-aot');
+    assert.equal(oracle.computeResp(TOKEN).resp.toString('hex'), EXPECTED);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('script diff detects resp logic changes, notable atoms and function add/remove', () => {
+  const { diffScripts } = require('../lib/resp/script_diff');
+  const func = (over = {}) => ({
+    off: 0,
+    flags: 0,
+    js_mode: 0,
+    name: 'fn',
+    arg_count: 0,
+    var_count: 0,
+    defined_arg_count: 0,
+    stack_size: 1,
+    closure_var_count: 0,
+    cpool_count: 0,
+    bc_len: 1,
+    vardefs: [],
+    closure_vars: [],
+    cpool: [],
+    bc: '00',
+    ...over,
+  });
+  const oldData = {
+    atoms: ['keep', 'oldHook::encode'],
+    funcs: [func({ name: 'sim', bc: '10' }), func({ name: 'helper', bc: '20' })],
+    root: 0,
+  };
+  const newData = {
+    atoms: ['keep', 'LoginMessage::encode', 'modificationIds'],
+    funcs: [func({ name: 'sim', bc: '11' }), func({ name: 'helper', bc: '20' }), func({ name: 'extra', bc: '30' })],
+    root: 0,
+  };
+  const diff = diffScripts(oldData, newData, { respFids: [0] });
+  assert.equal(diff.respChanged, true);
+  assert.equal(diff.respChanges[0].fid, 0);
+  assert.deepEqual(diff.respChanges[0].fields, ['bc']);
+  assert.deepEqual(diff.atoms.added, ['LoginMessage::encode', 'modificationIds']);
+  assert.deepEqual(diff.atoms.removed, ['oldHook::encode']);
+  assert.deepEqual(diff.atoms.notableAdded, ['LoginMessage::encode', 'modificationIds']);
+  assert.ok(diff.atoms.notableRemoved.includes('oldHook::encode'));
+  assert.equal(diff.functions.added.length, 1);
+  assert.match(diff.summary, /resp logic changed \(fid 0 sim: bc\)/);
+  assert.match(diff.summary, /other changes: atoms \+2\/-1/);
+  assert.match(diff.summary, /functions added 1/);
+
+  const nonResp = diffScripts(oldData, newData, { respFids: [1] });
+  assert.equal(nonResp.respChanged, false);
+  assert.match(nonResp.summary, /^resp logic unchanged; other changes detected:/);
+  assert.match(nonResp.summary, /LoginMessage::encode/);
 });
 
 test('script-check fetch failure warns but does not throw', async () => {

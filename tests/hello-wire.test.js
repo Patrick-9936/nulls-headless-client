@@ -31,12 +31,30 @@ test('Nulls v70 Hello includes the APK version, authentic license and current me
   assert.equal(extra.at(-1), 0);
   const m = JSON.parse(extra.subarray(license.length, -1).toString());
   assert.deepEqual(m.features, [require('node:os').totalmem() >= 4 * 1024 ** 3 ? 'high_memory' : 'low_memory']);
-  assert.deepEqual(m.modificationIds, []);
+  assert.equal('modificationIds' in m, false, 'modificationIds is omitted unless helloModificationIds is set');
   assert.equal(m.connection, 'Keep-Alive');
   assert.ok(Math.abs(Date.now() - m.timestamp) < 10000);
   assert.equal(s.offset + n, s.payload.length);
-  // This 699-byte headless extra is accepted live; the mobile capture's opaque extra is 701 bytes.
-  assert.equal(n, license.length + 101);
+  // 622-byte license + 80-byte JSON + NUL; the real client omits modificationIds unless mods add it.
+  assert.equal(n, license.length + 80);
+});
+test('Hello includes modificationIds only when helloModificationIds is configured', () => {
+  const c = config();
+  c.helloModificationIds = ['abc123'];
+  const s = readHello(c);
+  s.readInt();
+  s.readInt();
+  s.readInt();
+  s.readInt();
+  s.readInt();
+  s.readOptionalString();
+  s.readInt();
+  s.readInt();
+  const n = s.readInt();
+  const extra = Buffer.from(s.payload.subarray(s.offset, s.offset + n));
+  const m = JSON.parse(extra.subarray(license.length, -1).toString());
+  assert.deepEqual(m.modificationIds, ['abc123']);
+  assert.equal(n, license.length + JSON.stringify(m).length + 1);
 });
 test('Downloadable content updates preserve the v70 APK Hello tuple', () => {
   const s = readHello({ ...config(), major: 70, minor: 999, build: 1 });

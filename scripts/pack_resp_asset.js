@@ -30,8 +30,11 @@ function main(argv) {
   }
   const data = JSON.parse(fs.readFileSync(file, 'utf8'));
   const rawPath = argValue(argv, '--raw');
-  const raw = rawPath ? fs.readFileSync(path.resolve(ROOT, rawPath)) : current?.raw || null;
-  let sourceHash = data.sourceHash || (raw ? hashDecoded(raw) : null);
+  let sourceHash = data.sourceHash || null;
+  // Never pair a fetched script with the vendored raw container unless it really is that script.
+  let raw = rawPath ? fs.readFileSync(path.resolve(ROOT, rawPath)) : current?.raw || null;
+  if (!rawPath && raw && sourceHash && hashDecoded(raw) !== sourceHash) raw = null;
+  if (!sourceHash && raw) sourceHash = hashDecoded(raw);
   if (!sourceHash && current && raw && current.raw && Buffer.compare(raw, current.raw) === 0) sourceHash = current.sourceHash;
   if (!sourceHash) throw new Error('no sourceHash: pass --raw <decoded container> or include sourceHash in the JSON');
   if (raw && hashDecoded(raw) !== sourceHash) throw new Error('sourceHash does not match --raw');

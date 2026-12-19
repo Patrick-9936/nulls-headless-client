@@ -8,7 +8,8 @@
 
 1. `ClientHello` (10100, ver 0): `ModernClientHelloMessage`, версия APK `70.0.877`,
    fingerprint `94289fa5…`, `extra` = 622-байтный блок `client-license.bin` + JSON
-   (`features: [memoryClass]`, `connection`, `modificationIds`, `timestamp`).
+   (`features: [memoryClass]`, `connection`, `timestamp`; `modificationIds` не отправляется,
+   пока не задан `config.helloModificationIds`).
 2. `ServerHello` (20100): 32 байта `u32 24 | 24-байтный token | ffffffff`. Публичный ключ
    сервера берётся из `config.serverPublicKeyHex` (`serverKeyFromHello` в конфиге нет —
    ветки его подмены не активны).
@@ -75,9 +76,62 @@
 - Удалена запись `runtime-dumps/login-failed-*.bin` из `LoginFailedMessage.js`.
 - В `config.json` удалены отработавшие ключи: `androidId`, `loginContentFp`
   (fallback — `fingerprintHash`, значение то же), `loginFlagB` (равен дефолту `false`),
-  `helloModificationIds` (дефолт `[]` принят сервером: вход `online`), `memoryClass`,
+  `helloModificationIds` (теперь по умолчанию поле `modificationIds` в hello JSON отсутствует;
+  ключ можно задать вручную для совместимости/тестов), `memoryClass`,
   `locale`, `preferredLanguage`, `loginDeviceIdFixed`, `loginOpenDeviceId`,
   `loginAndroidIdValue`. `build` возвращён к `23` (content-версия `70.877.23`).
+
+## Быстрый путь при смене скрипта (0.4.3)
+
+Если `script-check` увидел новый скрипт Wildcat (`sourceHash` не совпадает с `script.bin`),
+раньше включался интерпретатор (`useAot:false`) — ~41–43 с на токен, что на грани окна
+сессии сервера. Теперь:
+
+1. `script-check` сохраняет `lib/resp/script.new.json` и `lib/resp/script.diff.json`
+   (лёгкий структурный диф без запуска VM):
+   - атомы добавленные/удалённые + `notable`-строки (`LoginMessage::encode`,
+     `ClientHelloMessage::encode`, `someBytesField`, `modificationIds`, `setLicense`,
+     `features`, `timestamp`, `detonations`, `buildings`, любые `*::*`);
+   - функции добавленные/удалённые/изменённые (`bc`, `cpool`, сигнатура);
+   - `respChanged` — затронуты ли функции пути `resp` (`lib/resp/resp_fids.json`:
+     entry `ca`/`oa`, root, init, hand- и трассированные функции симуляции);
+   - короткая сводка попадает в `warning` и в строку `Change scope: …` инструкций.
+2. `script_watch` ищет `lib/resp/script.dynamic.bin`; если его `sourceHash`/`aotHash`
+   совпадают с fetched-скриптом и есть `aotSource`, выбирается `runtime: 'dynamic-aot'`
+   (AOT + fast-функции), и `resp` считается за ~1 с. Иначе — прежний интерпретатор
+   (`runtime: 'fetched-vm'`), а предупреждение прямо говорит запустить rebuild.
+3. Пересборка динамического ассета одной командой (из чекаута, где есть `scripts/`):
+
+   ```sh
+   node Program.js resp-rebuild [--aot file.js] [--fast file.js] [--source file.json] [--out file.bin]
+   # или напрямую:
+   python3 scripts/build_resp_aot.py lib/resp/script.new.json --out lib/resp/script.dynamic.bin
+   ```
+
+   - `scripts/build_resp_aot.py` вызывает `scripts/resp_aot_base.py` +
+     `scripts/resp_aot_sym.py` (AOT-генератор из `~/hcls/work`, путь к JSON теперь
+     параметризован через `RESP_SCRIPT_JSON`), генерирует AOT для всех компилируемых
+     функций (на вендоренном скрипте: 599 скомпилировано, 8 unsupported → VM-fallback)
+     и пакует `script.dynamic.bin` тем же `scripts/pack_resp_asset.js` (NRX1).
+   - hand-written `fastSource` переиспользуется, только если байткод всех его fid и
+     root-функция (раскладка `__ROOTCELLS`) не изменились; иначе `fastSource`
+     отбрасывается и работают сгенерированные AOT-функции.
+   - `scripts/pack_resp_asset.js` больше не тащит вендоренный `raw`, если его hash не равен
+     `sourceHash` (раньше падал на `sourceHash does not match --raw`).
+   - После пересборки `script-check`/логин автоматически берут `script.dynamic.bin`,
+     пока hash совпадает; интерпретатор не запускается.
+4. Оракул создаётся лениво: `checkScript` больше не строит движок заранее (только парсит
+   данные, пишет diff и проверяет наличие dynamic-ассета); `createOracleFromData(data, hash,
+   {useAot:true, aotSource, fastSource, aotHash})`/`createOracleFromDynamicAsset(asset)`
+   доступны для явного вызова, `runBytecode` тоже подхватывает dynamic-ассет по hash.
+
+Замеры (устройство 2.7 GB, `--max-old-space-size=700`): пересборка `resp-rebuild` из
+`script.new.json` ~5.3 с (Python-генерация ~3 с + pack); динамический AOT-оракул на
+пропатченном FNV-константе (`fid 333 cpool[0]`) — загрузка 58 мс, init 253 мс, полный
+`computeResp` 0.97 с (ответ отличается от вендоренного); интерпретатор — ~41–43 с.
+Ограничения: `scripts/` не входит в `Nulls.js`-бандл (dev-only), поэтому `resp-rebuild`
+запускается из исходного чекаута; при изменении unsupported-функций (8 шт.) соответствующие
+fid выполняются интерпретатором.
 
 ## Ключи config.json (оставлены)
 
