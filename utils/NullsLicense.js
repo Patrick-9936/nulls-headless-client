@@ -52,10 +52,8 @@ function apply(config, root) {
           features: config.helloFeatures || [memoryClass],
           timestamp: Date.now(),
           connection: config.helloConnection || 'Keep-Alive',
-          // The shipped mod serialises a Java Object[] here, which lands on the wire as
-          // "[Ljava.lang.Object;@xxxxxx". Configurable via helloModificationIds when needed.
-          modificationIds:
-            config.helloModificationIds !== undefined ? config.helloModificationIds : [],
+          // modificationIds приходит только из модов Nulls; на чистом клиенте поля
+          // в JSON нет. При необходимости включается через config.helloModificationIds.
         }) + '\0',
       ),
     ]);
