@@ -35,8 +35,9 @@ test('Nulls v70 Hello includes the APK version, authentic license and current me
   assert.equal(m.connection, 'Keep-Alive');
   assert.ok(Math.abs(Date.now() - m.timestamp) < 10000);
   assert.equal(s.offset + n, s.payload.length);
-  // 622-byte license + 80-byte JSON + NUL; the real client omits modificationIds unless mods add it.
-  assert.equal(n, license.length + 80);
+  // 622-byte license + JSON metadata (80 bytes for high_memory, 79 for low_memory) + NUL;
+  // the real client omits modificationIds unless mods add it.
+  assert.equal(n, license.length + Buffer.byteLength(JSON.stringify(m)) + 1);
 });
 test('Hello includes modificationIds only when helloModificationIds is configured', () => {
   const c = config();
