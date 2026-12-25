@@ -42,7 +42,14 @@ module.exports = class LoginMessage {
     this.ByteStream.writeRequiredString(''); // +0x158
     // +0x168: never set by the native filler, so it serializes its default 0.
     this.ByteStream.writeVInt(c.loginAppStore ?? 0);
-    this.ByteStream.writeRequiredString(''); // +0x178
+    // +0x178 (str178): Play Integrity / SafetyNet attestation field. The genuine
+    // v70 client's libg fills it with "safetynet or google play integrity api
+    // feature not declared" when no integrity feature is declared (253-byte body).
+    // The server now gates login on this field and rejects both '' and that error
+    // string. Opt-in override, default '' (unchanged wire value):
+    //   account.integrityToken > config.loginIntegrity > config.loginStr178 > ''
+    const integrityToken = a.integrityToken ?? c.loginIntegrity ?? c.loginStr178 ?? '';
+    this.ByteStream.writeRequiredString(String(integrityToken)); // +0x178
     this.ByteStream.writeRequiredString(''); // +0x188
     this.ByteStream.writeRequiredString(''); // +0x198
     // +0x170 is a LogicCompressedString serialized as a nullable byte array.

@@ -133,6 +133,57 @@
 запускается из исходного чекаута; при изменении unsupported-функций (8 шт.) соответствующие
 fid выполняются интерпретатором.
 
+## Integrity-гейт в Login (str178, +0x178) — 26.12.2026
+
+Настоящий `Login` (10101) от v70-клиента несёт в поле `[22]` (`+0x178`, `str178`)
+строку из `libg`: `safetynet or google play integrity api feature not declared`
+(ветка Play Integrity / SafetyNet; тело в этом случае — 253 байта). Node-клиент писал
+туда пустую строку (`''`) — это значение было в `LoginMessage.js:45`. Сервер теперь
+пропускает вход только при валидном attestation-поле: и `''`, и эта строка ошибки
+отклоняются, причём отказ приходит не `LoginFailed` (20103), а молчаливым закрытием
+соединения (FIN/RST) сразу после `Login`. Каждая такая попытка сжигает IP источника.
+
+### str178 — опциональный параметр
+
+`Messaging/Messages/Client/LoginMessage.js` читает `+0x178` по приоритету:
+
+1. `account.integrityToken` (JSON аккаунта)
+2. `config.loginIntegrity` (JSON конфига; CLI-алиас `--login-integrity`)
+3. `config.loginStr178` (JSON конфига; CLI-алиас `--login-str178`)
+4. `''` — значение по умолчанию, поведение на проводе не изменилось
+
+Ключи opt-in: без них тело `Login` побайтно прежнее (пустая строка `+0x178`).
+
+### Защита от сжигания IP
+
+В `lib/Client.js` на пути входа добавлен гейт для `login`:
+
+- Если `Login` отправлен, а сокет закрылся (FIN/RST) без `LoginOk` (20104) и без
+  `LoginFailed` (20103), клиент считает это отказом Integrity-гейта и **останавливается
+  после одной попытки**: `state: blocked`, ошибка
+  `login rejected — IP may be burned by the new Integrity gate; do not retry from the same IP`,
+  `details.reason = 'login-rejected-silent'`. Это срабатывает до ротации прокси и до
+  `reconnect`, поэтому `login` больше не переподключается автоматически (раньше
+  `reconnect: !options.once && command === 'login'` крутил ретраи и сжигал IP).
+- `loginRetry=0` по умолчанию. Явно разрешить дополнительные попытки:
+  `--login-retry N`, `config.loginRetry` или env `NULLS_LOGIN_RETRY` (0…10; `true` = 1).
+  Счётчик отказов сбрасывается после `LoginOk` и при явном `client.reconnect()`.
+- Не затронуты: переподключение после успешного `LoginOk` (в т.ч. `nickname changed` /
+  `verify age`), путь `LoginFailed 3` (`account-not-found` → пересоздание гостя в CLI) и
+  весь остальной login-механизм/`resp`-оракул.
+
+### Значения поля
+
+- В репозитории нет ни одного захваченного валидного Integrity-токена (в `libg` только
+  строка ошибки `safetynet or google play integrity api feature not declared` и
+  `getAppAttestationResposeToken`). Поэтому проверить, принимает ли сервер реальный
+  токен, нечем; живые тесты на основном IP не запускались (риск сжечь IP), а строка
+  ошибки и `''` уже подтверждены как отклоняемые. Точный формат ожидаемого значения —
+  предмет параллельного реверса гейта.
+- Поиск по репозиторию: `integrity`/`safetynet`/`attestation` встречались только в
+  комментарии `Crypto/NullsCrypto.js:4` («no official-game SDK attestation»); строка
+  ошибки лежит в `data/libg.so` (и упоминается в этой документации).
+
 ## Ключи config.json (оставлены)
 
 | ключ | зачем |
@@ -165,6 +216,8 @@ fid выполняются интерпретатором.
 | `loginConnectionValue` | 32767 (`0x7fff`) — int-поле +0x13c тела Login |
 | `loginCompressedBytesBase64` | zlib-байты для nullable byte array +0x170 тела Login |
 | `loginNonceRandom` | `false` — nonce в плейнтексте = `sendNonce` (нужно рабочему конверту) |
+| `loginIntegrity` / `loginStr178` | опционально (по умолчанию не заданы → `+0x178` = `''`); attestation-строка Play Integrity для поля `[22]` Login; см. раздел «Integrity-гейт» |
+| `loginRetry` | опционально, по умолчанию `0` — число дополнительных попыток входа после молчаливого закрытия сокета; также `--login-retry N` и env `NULLS_LOGIN_RETRY` |
 
 ## Проверки
 
