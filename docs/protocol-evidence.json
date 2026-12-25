@@ -422,5 +422,12 @@
     "version": 23,
     "layout": "int32 slot + int32 numeric brawler id (writer 0x5b7334)",
     "callsite": "0x9c3864 (brawler pick callback 0x9cce98)"
+  },
+  "14049": {
+    "encoder": "0x1056d10",
+    "decoder": "0x1056d40",
+    "typeGetter": "0x1056d94",
+    "version": 23,
+    "source": "libg v70 70.877"
   }
 }

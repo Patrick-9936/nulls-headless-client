@@ -522,7 +522,7 @@ class Messaging {
       const ByteStream = require('../DataStream/ByteStream');
       const s = new ByteStream();
       s.writeRequiredString(this.action.text);
-      this.send(14049, s.getBytes(), 0);
+      this.send(14049, s.getBytes(), 23);  // libg v70: version 23, было 0
       return;
     }
     if (this.action.mode === 'join-room') {
