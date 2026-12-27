@@ -1,10 +1,12 @@
 const ByteStream = require('../DataStream/ByteStream');
-function create(name) {
+function create(name, region) {
   const s = new ByteStream();
   s.writeRequiredString(name);
   s.writeRequiredString('');
   s.writeDataReference(8, 0);
-  s.writeDataReference(14, 125);
+  // Region is a DataReference class 14; default KZ (125) only when caller gave none.
+  const ref = region && Number.isInteger(region.index) ? region : { class: 14, index: 125 };
+  s.writeDataReference(ref.class || 14, ref.index);
   s.writeVInt(1);
   s.writeVInt(0);
   s.writeBoolean(true);

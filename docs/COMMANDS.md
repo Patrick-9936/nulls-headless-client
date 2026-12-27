@@ -45,7 +45,7 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 
 | Команда | Параметры |
 |---|---|
-| create-club | `--club-name 'Название'` |
+| create-club | `--club-name 'Название'` `--region TR` (по умолчанию — страна аккаунта; раньше жёстко KZ 14:125) |
 | join-club | `--club-tag '#TAG'` |
 | leave-club | без параметров |
 | club-info | `--club-tag '#TAG'` или текущий клуб |
