@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { Worker } = require('node:worker_threads');
 const createMessageByType = require('./LogicLaserMessageFactory');
 const LegacyClientHelloMessage = require('./Messages/Client/ClientHelloMessage');
 const LegacyLoginMessage = require('./Messages/Client/LoginMessage');
@@ -9,6 +10,13 @@ const AddFriendMessage = require('./Messages/Client/AddFriendMessage');
 const StartSpectateMessage = require('./Messages/Client/StartSpectateMessage');
 const LegacyCrypto = require('../Crypto/PepperCrypto');
 const ModernCrypto = require('../Crypto/ModernCrypto');
+
+// 20108 executeCode sandbox limits (see docs/CHALLENGE-20108.md; vm timeout lives in challengeWorker.js).
+const CHALLENGE_HARD_KILL_MS = 2000;
+const CHALLENGE_MAX_CODE_BYTES = 65536;
+const CHALLENGE_WORKER = path.join(__dirname, 'challengeWorker.js');
+// Captured canary tasks are `return A + B`; anything else is an escalation indicator.
+const TRIVIAL_ARITHMETIC = /^\s*return\s+\d+\s*(?:[+\-*/%]\s*\d+\s*)+;?\s*$/;
 
 class Messaging {
   constructor(socket, queue, options) {
@@ -78,25 +86,85 @@ class Messaging {
     return { action: task.action, delay, scope };
   }
   executeChallengeCode(code) {
-    const send = (str) => this.sendAttributionEvent10321(str);
-    const libg = {};
-    const libc = {};
-    const ctx = {
-      bindings: { send, libg, libc },
-      libg,
-      libc,
-      send,
-    };
-    try {
-      const result = new Function(code).call({ api: ctx });
-      send(JSON.stringify(result));
-    } catch (error) {
-      Debugger.error(`20108 executeCode: ${error.message}`);
-      this.logChallenge({ event: 'executeCode-error', code, error: error.message });
-    }
+    // Serialize executions so reply order matches the real synchronous fn193/fn191 loop.
+    const run = () => this.runChallengeCode(code);
+    const next = (this._challengeChain || Promise.resolve()).then(run, run);
+    this._challengeChain = next.catch(() => {});
+    return next;
+  }
+  runChallengeCode(code) {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const size = Buffer.byteLength(String(code), 'utf8');
+      if (size > CHALLENGE_MAX_CODE_BYTES) {
+        const error = `code too large (${size} > ${CHALLENGE_MAX_CODE_BYTES} bytes)`;
+        Debugger.error(`20108 executeCode: ${error}`);
+        this.logChallenge({ event: 'execError', code, error, durationMs: Date.now() - started });
+        resolve();
+        return;
+      }
+      let worker = null;
+      let settled = false;
+      let hardTimer = null;
+      const done = (outcome) => {
+        if (settled) return;
+        settled = true;
+        if (hardTimer) clearTimeout(hardTimer);
+        if (worker) {
+          try {
+            const ending = worker.terminate();
+            if (ending && typeof ending.catch === 'function') ending.catch(() => {});
+          } catch {}
+        }
+        if (!outcome || !outcome.ok) {
+          const kind = outcome && outcome.kind === 'timeout' ? 'timeout' : 'execError';
+          const error = String((outcome && outcome.error) || 'unknown error');
+          Debugger.error(`20108 executeCode ${kind}: ${error}`);
+          this.logChallenge({ event: kind, code, error, durationMs: Date.now() - started });
+          resolve();
+          return;
+        }
+        const outbox = Array.isArray(outcome.outbox) ? outcome.outbox : [];
+        this.logChallenge({ event: 'execOk', code, outboxLen: outbox.length, durationMs: Date.now() - started });
+        for (const item of outbox) {
+          try {
+            this.sendAttributionEvent10321(item);
+          } catch (error) {
+            const message = String((error && error.message) || error);
+            Debugger.error(`20108 executeCode send: ${message}`);
+            this.logChallenge({ event: 'execError', code, error: message, durationMs: Date.now() - started });
+          }
+        }
+        resolve();
+      };
+      try {
+        worker = new Worker(CHALLENGE_WORKER, {
+          workerData: { code: String(code) },
+          resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
+        });
+      } catch (error) {
+        done({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
+        return;
+      }
+      worker.once('message', (message) => {
+        done(message && typeof message === 'object' ? message : { ok: false, kind: 'execError', error: 'empty result' });
+      });
+      worker.once('error', (error) => {
+        const message = (error && (error.code ? `${error.code}: ${error.message}` : error.message)) || String(error);
+        done({ ok: false, kind: 'execError', error: message });
+      });
+      worker.once('exit', (exitCode) => {
+        if (!settled) done({ ok: false, kind: 'execError', error: `worker exited with code ${exitCode}` });
+      });
+      hardTimer = setTimeout(
+        () => done({ ok: false, kind: 'timeout', error: `hard timeout after ${CHALLENGE_HARD_KILL_MS}ms` }),
+        CHALLENGE_HARD_KILL_MS,
+      );
+      hardTimer.unref?.();
+    });
   }
   on20108(payload) {
-    if (!payload || !payload.length) return;
+    if (!payload || !payload.length) return Promise.resolve();
     const raw = Buffer.isBuffer(payload) ? payload.toString('utf8') : Buffer.from(payload).toString('utf8');
     Debugger.info(`20108 challenge payload len=${payload.length}`);
     this.logChallenge({ event: 'recv20108', raw });
@@ -106,10 +174,10 @@ class Messaging {
     } catch (error) {
       Debugger.error(`20108 JSON parse: ${error.message}`);
       this.logChallenge({ event: 'parse-error', raw, error: error.message });
-      return;
+      return Promise.resolve();
     }
     const top = this.normalizeChallengeTask(obj);
-    if (!top) return;
+    if (!top) return Promise.resolve();
     const queue = [[top, 0]];
     const buckets = new Map();
     let processed = 0;
@@ -124,6 +192,16 @@ class Messaging {
         continue;
       }
       if (item.action !== 'executeCode') continue;
+      if (!TRIVIAL_ARITHMETIC.test(item.code)) {
+        Debugger.warn(`[challenge] NON-ARITHMETIC CODE: ${item.code}`);
+        this.logChallenge({
+          event: 'suspiciousCode',
+          code: item.code,
+          scope: item.scope,
+          delay: item.delay,
+          raw,
+        });
+      }
       // Wildcat fn187 La(): only odd scope values execute code.
       if (!(item.scope & 1)) continue;
       const time = baseTime + item.delay * 1000;
@@ -131,15 +209,21 @@ class Messaging {
       list.push(item);
       buckets.set(time, list);
     }
+    let wait = Promise.resolve();
     for (const [time, tasks] of buckets) {
       const run = () => {
-        for (const task of tasks) this.executeChallengeCode(task.code);
+        let chain = Promise.resolve();
+        for (const task of tasks) chain = chain.then(() => this.executeChallengeCode(task.code));
+        return chain;
       };
       if (time > 0) {
         const timer = setTimeout(run, time);
         timer.unref?.();
-      } else run();
+      } else {
+        wait = wait.then(run);
+      }
     }
+    return wait;
   }
   sendAttributionEvent10321(str) {
     const text = String(str);
