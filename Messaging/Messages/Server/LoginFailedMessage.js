@@ -40,6 +40,8 @@ module.exports = class LoginFailedMessage {
     if (this.remaining.length) extra.push(`tail=${this.remaining.length}B`);
 
     Debugger.error(`LoginFailed phase=${phase} error=${this.errorCode}${extra.length ? ' ' + extra.join(' ') : ''}`);
+    if (process.env.NB_SAVE_FAILED && this.remaining && this.remaining.length>1000) require('node:fs').writeFileSync(process.env.NB_SAVE_FAILED, this.remaining);
+    if (process.env.NB_FAILED_HEX) console.error('FAILED_HEX ' + Buffer.from(this.ByteStream.payload).toString('hex'));
 
     if (this.errorCode === 9 && this.serverHost && /stage\.brawlstarsgame\.com/i.test(this.serverHost)) {
       Debugger.warn(

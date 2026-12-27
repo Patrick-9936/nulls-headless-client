@@ -118,6 +118,18 @@ node Program.js club-recommendations --account accounts/bot-1.json --once
 
 Проверено 9 октября: получены 50 рекомендаций. Если регион равен null, сервер его не указал.
 
+## Резидент (автономное поведение)
+
+`resident` — долгоживущий режим: аккаунт сам вступает в клуб/выходит, пишет в клубный и командный чат, принимает приглашения, заявки и дружбу, выбирает «Кандидатов дня» (событие слота 12) или событие ротации. Паузы 2–60 с, seeded RNG на бота, бэкофф при ошибках/лимитах.
+
+```sh
+node Program.js resident --account accounts/bot-1.json
+node Program.js resident --accounts accounts/a.json,accounts/b.json --minutes 10 --min-delay 2 --max-delay 60 --theme mix
+node Program.js resident --account accounts/bot-1.json --dry-run --json
+```
+
+Флаги: `--minutes` (по умолчанию 60, `0` — до сигнала), `--min-delay`/`--max-delay` (секунды), `--seed`, `--theme ru|en|mix`, `--typo-rate`, `--leave-after`, `--event-cooldown`, `--invite-accept-rate`, `--club-tag`, `--actions chat,club,social,event,battle`, `--matchmake`, `--battle-hook FILE`, `--max-actions`. Подробности, таблица пакетов и что такое «Кандидаты дня»: [RESIDENT.md](RESIDENT.md).
+
 ## Машинный вывод и живой дашборд
 
 Глобальные флаги работают с любой командой.

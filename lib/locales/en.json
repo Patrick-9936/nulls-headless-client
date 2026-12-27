@@ -2,7 +2,7 @@
   "cli.help.title": "Nulls Headless Client {version}",
   "cli.help.usage": "node Program.js <command> --account accounts/bot-1.json [options]",
   "cli.help.commands": "Commands: {commands}",
-  "cli.help.utilities": "Utilities: info, account-info, tag-decode, tag-encode, room-code, update, modes, regions, club-badges, features, lang",
+  "cli.help.utilities": "Utilities: info, account-info, tag-decode, tag-encode, room-code, update, modes, regions, club-badges, features, lang, resident",
   "cli.help.fleet": "Multiple bots: node tools/fleet.js start --first 1 --count 13 --club-tag \"#TAG\"",
   "cli.help.fleetCommand": "Command a running bot: node tools/fleet.js command --bot 1 --action chat --text \"Hi\"",
   "cli.help.connectBind": "Bind after login: --connect-bind (bind-token from LoginOk + bearer from .runtime/connect.json)",

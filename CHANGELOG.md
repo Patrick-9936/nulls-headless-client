@@ -7,6 +7,20 @@
 
 ## [0.4.4] — 2026-12-25
 
+### Добавлено
+- **Автообновление лицензии** (`node tools/update-license.js [--write]`): берёт последний APK из
+  зеркала `bs-apk-mirror`, через HTTP Range читает только ZIP-хвост (EOCD) и APK Signing Block
+  (`0x544e3713`) и пишет `client-license.bin` без скачивания 1.36 ГБ. В клиенте — 698-байтный
+  блок из `nb_70.877_release_27b91f81.apk` (старый 622-байтный сервер отвергал с `error=11`).
+- **Ответ на Wildcat challenge**: хелло `features: ["challenge", memoryClass]` + `modificationIds`;
+  непустой `20108` (`executeCode`/`scheduleTasks`) исполняется в песочнице (`new Function`), ответ
+  уходит `10321 AttributionEventMessage` (v9). Лог в `.runtime/challenge-log.jsonl`.
+- `script_watch`/`container`: новый маркер контейнера (`071823e5`), `resp-rebuild` собирает AOT
+  под обновлённый скрипт (`lib/resp/script.dynamic.bin`).
+- Команда `resident` (автономные действия аккаунтов) и прокси-пул (`tools/proxy-pool.js`,
+  `--proxy-pool`), документация `docs/PROXY-POOL.md`, `docs/RESIDENT.md`.
+- Боевой UDP-протокол: правки `lib/BattleProtocol.js` / `lib/BattleSession.js`.
+
 ### Исправлено
 - **Командный чат (14049)**: версия кадра `0` → `23` (libg v70, encoder `0x1056d10`). Сообщения в чат команды/лобби снова доходят.
 - **Клубная лента (24311)**: добавлен разбор записи типа 9 (v70) в `lib/ClubStream.js` — `club-stream` больше не падает на новых записях.

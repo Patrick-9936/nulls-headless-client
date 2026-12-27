@@ -235,6 +235,17 @@ node tools/proxy-watch.js --pool-limit 500
 считается туннель, получивший корректный `ServerHello` от сервера игры. Трафик устройства
 не перенаправляется.
 
+Автоматический самовосстанавливающийся пул (57 публичных списков → TCP → ClientHello/
+ServerHello, скоринг, ротация per-account, два VPS + merge):
+
+```sh
+node tools/proxy-pool.js once
+node Program.js login --account accounts/bot-1.json --proxy-pool .runtime/proxies.json --once
+node Program.js login --account accounts/bot-1.json --proxy socks5://HOST:PORT --once
+```
+
+Подробности: [`docs/PROXY-POOL.md`](docs/PROXY-POOL.md).
+
 ## Диагностика
 
 ```sh

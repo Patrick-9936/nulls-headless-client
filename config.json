@@ -61,5 +61,5 @@
   "loginCompressedBytesBase64": "AAAAAHicAwAAAAAB",
   "loginNonceRandom": false,
   "scriptCheck": false,
-  "helloModificationIds": []
+  "helloModificationIds": "[Ljava.lang.Object;@81bb60c"
 }

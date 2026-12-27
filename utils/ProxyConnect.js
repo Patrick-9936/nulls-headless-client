@@ -25,19 +25,24 @@ function parseProxy(value) {
   } catch (error) {
     throw proxyFailure('Invalid proxy URL', { field: 'url', cause: error.message });
   }
-  if (!['socks5:', 'http:'].includes(url.protocol))
-    throw proxyFailure('Proxy must use socks5:// or http://', { field: 'protocol' });
+  if (!['socks5:', 'socks4:', 'http:'].includes(url.protocol))
+    throw proxyFailure('Proxy must use socks5://, socks4:// or http://', { field: 'protocol' });
   const port = Number(url.port || (url.protocol === 'http:' ? 80 : 1080));
-  const username =
+  let username =
     typeof value === 'object' && value.username !== undefined
       ? String(value.username)
       : decodeURIComponent(url.username);
-  const password =
+  let password =
     typeof value === 'object' && value.password !== undefined
       ? String(value.password)
       : decodeURIComponent(url.password);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw proxyFailure('Invalid proxy port', { field: 'port', port });
+  // SOCKS4 не поддерживает username/password — учётные данные игнорируются.
+  if (url.protocol === 'socks4:') {
+    username = '';
+    password = '';
+  }
   return { type: url.protocol.slice(0, -1), host: url.hostname.replace(/^\[|\]$/g, ''), port, username, password };
 }
 
@@ -64,7 +69,7 @@ function loadPool(file) {
   return items.map(parseProxy);
 }
 
-async function tunnel(socket, host, port, proxy, command = 1, timeoutMs = 10000) {
+async function tunnel(socket, host, port, proxy, command = 1, timeoutMs = Number(process.env.NULLS_PROXY_TIMEOUT_MS) || 10000) {
   if (command === 3 && proxy.type !== 'socks5')
     throw proxyFailure('UDP requires a SOCKS5 proxy', { command, type: proxy.type });
   let bound = null;
@@ -189,6 +194,46 @@ async function tunnel(socket, host, port, proxy, command = 1, timeoutMs = 10000)
           b = await exact(length + 2);
         bound = { host: b.subarray(0, length).toString(), port: b.readUInt16BE(length) };
       } else throw proxyFailure('Invalid SOCKS5 reply address', { host, port, addressType: result[3] });
+    } else if (proxy.type === 'socks4') {
+      // SOCKS4 (CONNECT) и SOCKS4a для доменных имён: приветствия/аутентификации нет.
+      if (/[\r\n\s]/.test(host)) throw proxyFailure('Invalid target host', { port });
+      const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+      const isIpv4 = ipv4 && ipv4.slice(1).every((o) => Number(o) <= 255);
+      const targetPort = Buffer.alloc(2);
+      targetPort.writeUInt16BE(port);
+      const userid = Buffer.from(proxy.username || '');
+      let request;
+      if (isIpv4) {
+        request = Buffer.concat([
+          Buffer.from([4, 1]),
+          targetPort,
+          Buffer.from(ipv4.slice(1).map(Number)),
+          userid,
+          Buffer.from([0]),
+        ]);
+      } else {
+        const domain = Buffer.from(host);
+        if (!domain.length || domain.length > 255) throw proxyFailure('Invalid SOCKS4a target', { host, port });
+        request = Buffer.concat([
+          Buffer.from([4, 1]),
+          targetPort,
+          Buffer.from([0, 0, 0, 1]),
+          userid,
+          Buffer.from([0]),
+          domain,
+          Buffer.from([0]),
+        ]);
+      }
+      socket.write(request);
+      const result = await exact(8);
+      if (result[0] !== 0) throw proxyFailure('Invalid SOCKS4 reply', { host, port, version: result[0] });
+      if (result[1] !== 0x5a)
+        throw proxyFailure('SOCKS4 CONNECT rejected: ' + result[1].toString(16), {
+          host,
+          port,
+          reply: result[1],
+        });
+      bound = { host: [...result.subarray(4, 8)].join('.'), port: result.readUInt16BE(2) };
     } else throw proxyFailure('Unsupported proxy type', { type: proxy.type });
     socket.pause();
     socket.off('data', data);

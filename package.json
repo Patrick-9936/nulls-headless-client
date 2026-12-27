@@ -39,7 +39,8 @@
     "fleet": "node tools/fleet.js",
     "features": "node Program.js features",
     "bundle": "python3 tools/package_release.py",
-    "bundle:check": "python3 tools/package_release.py --check"
+    "bundle:check": "python3 tools/package_release.py --check",
+    "license:update": "node tools/update-license.js"
   },
   "dependencies": {
     "blakejs": "^1.2.1",

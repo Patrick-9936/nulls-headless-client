@@ -2,7 +2,7 @@
   "cli.help.title": "Nulls Headless Client {version}",
   "cli.help.usage": "node Program.js <命令> --account accounts/bot-1.json [参数]",
   "cli.help.commands": "命令：{commands}",
-  "cli.help.utilities": "工具：info、account-info、tag-decode、tag-encode、room-code、update、modes、regions、club-badges、features、lang",
+  "cli.help.utilities": "工具：info、account-info、tag-decode、tag-encode、room-code、update、modes、regions、club-badges、features、lang、resident",
   "cli.help.fleet": "多机器人：node tools/fleet.js start --first 1 --count 13 --club-tag \"#TAG\"",
   "cli.help.fleetCommand": "给在线机器人下达命令：node tools/fleet.js command --bot 1 --action chat --text \"你好\"",
   "cli.help.connectBind": "登录后绑定：--connect-bind（LoginOk 的 bind-token + .runtime/connect.json 的 bearer）",
