@@ -45,13 +45,14 @@ function apply(config, root) {
       : detectMemoryClass();
   config.memoryClass = memoryClass;
   config.createHelloExtra = () => {
+    // Wildcat fn524: "challenge" is always features[0], followed by the memory class.
+    // modificationIds is always present in the JSON (empty array by default).
     const hello = {
-      features: config.helloFeatures || [memoryClass],
+      features: ['challenge', memoryClass],
       timestamp: Date.now(),
       connection: config.helloConnection || 'Keep-Alive',
+      modificationIds: Array.isArray(config.helloModificationIds) ? config.helloModificationIds : [],
     };
-    // The real client only sends modificationIds when Nulls mods inject it; omit by default.
-    if (config.helloModificationIds !== undefined) hello.modificationIds = config.helloModificationIds;
     return Buffer.concat([license, Buffer.from(JSON.stringify(hello) + '\0')]);
   };
   return config;

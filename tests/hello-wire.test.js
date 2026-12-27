@@ -30,16 +30,18 @@ test('Nulls v70 Hello includes the APK version, authentic license and current me
   assert.deepEqual(extra.subarray(0, license.length), license);
   assert.equal(extra.at(-1), 0);
   const m = JSON.parse(extra.subarray(license.length, -1).toString());
-  assert.deepEqual(m.features, [require('node:os').totalmem() >= 4 * 1024 ** 3 ? 'high_memory' : 'low_memory']);
-  assert.equal('modificationIds' in m, false, 'modificationIds is omitted unless helloModificationIds is set');
+  assert.deepEqual(m.features, [
+    'challenge',
+    require('node:os').totalmem() >= 4 * 1024 ** 3 ? 'high_memory' : 'low_memory',
+  ]);
+  assert.deepEqual(m.modificationIds, [], 'modificationIds is present as an empty array by default');
   assert.equal(m.connection, 'Keep-Alive');
   assert.ok(Math.abs(Date.now() - m.timestamp) < 10000);
   assert.equal(s.offset + n, s.payload.length);
-  // 622-byte license + JSON metadata (80 bytes for high_memory, 79 for low_memory) + NUL;
-  // the real client omits modificationIds unless mods add it.
+  // 622-byte license + JSON metadata (Wildcat hello: challenge, memoryClass, timestamp, connection, modificationIds) + NUL.
   assert.equal(n, license.length + Buffer.byteLength(JSON.stringify(m)) + 1);
 });
-test('Hello includes modificationIds only when helloModificationIds is configured', () => {
+test('Hello includes modificationIds from helloModificationIds when configured', () => {
   const c = config();
   c.helloModificationIds = ['abc123'];
   const s = readHello(c);

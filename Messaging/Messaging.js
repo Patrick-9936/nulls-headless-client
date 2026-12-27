@@ -56,6 +56,112 @@ class Messaging {
     if (this._queue.size() < 7) return false;
     return this._queue.get().readUIntBE(2, 3) <= this._queue.size() - 7;
   }
+  logChallenge(entry) {
+    try {
+      const dir = path.join(this.root, '.runtime');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.appendFileSync(
+        path.join(dir, 'challenge-log.jsonl'),
+        JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n',
+      );
+    } catch {}
+  }
+  normalizeChallengeTask(task) {
+    if (!task || typeof task !== 'object' || Array.isArray(task)) return null;
+    const delay = Number.isInteger(task.delay) ? Math.max(0, task.delay) : 0;
+    const scope = Number.isInteger(task.scope) ? task.scope : 0;
+    if (task.action === 'scheduleTasks' && Array.isArray(task.tasks) && task.tasks.length)
+      return { action: 'scheduleTasks', delay, scope, tasks: task.tasks };
+    if (task.action === 'executeCode' && Object.prototype.hasOwnProperty.call(task, 'code'))
+      return { action: 'executeCode', delay, scope, code: String(task.code) };
+    // updateUIItem/removeUIItem are native-UI only; Node keeps the action for logging but does not run it.
+    return { action: task.action, delay, scope };
+  }
+  executeChallengeCode(code) {
+    const send = (str) => this.sendAttributionEvent10321(str);
+    const libg = {};
+    const libc = {};
+    const ctx = {
+      bindings: { send, libg, libc },
+      libg,
+      libc,
+      send,
+    };
+    try {
+      const result = new Function(code).call({ api: ctx });
+      send(JSON.stringify(result));
+    } catch (error) {
+      Debugger.error(`20108 executeCode: ${error.message}`);
+      this.logChallenge({ event: 'executeCode-error', code, error: error.message });
+    }
+  }
+  on20108(payload) {
+    if (!payload || !payload.length) return;
+    const raw = Buffer.isBuffer(payload) ? payload.toString('utf8') : Buffer.from(payload).toString('utf8');
+    Debugger.info(`20108 challenge payload len=${payload.length}`);
+    this.logChallenge({ event: 'recv20108', raw });
+    let obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch (error) {
+      Debugger.error(`20108 JSON parse: ${error.message}`);
+      this.logChallenge({ event: 'parse-error', raw, error: error.message });
+      return;
+    }
+    const top = this.normalizeChallengeTask(obj);
+    if (!top) return;
+    const queue = [[top, 0]];
+    const buckets = new Map();
+    let processed = 0;
+    while (queue.length && processed < 300) {
+      const [item, baseTime] = queue.shift();
+      processed++;
+      if (item.action === 'scheduleTasks') {
+        for (const sub of item.tasks) {
+          const norm = this.normalizeChallengeTask(sub);
+          if (norm) queue.push([norm, baseTime + item.delay * 1000]);
+        }
+        continue;
+      }
+      if (item.action !== 'executeCode') continue;
+      // Wildcat fn187 La(): only odd scope values execute code.
+      if (!(item.scope & 1)) continue;
+      const time = baseTime + item.delay * 1000;
+      const list = buckets.get(time) || [];
+      list.push(item);
+      buckets.set(time, list);
+    }
+    for (const [time, tasks] of buckets) {
+      const run = () => {
+        for (const task of tasks) this.executeChallengeCode(task.code);
+      };
+      if (time > 0) {
+        const timer = setTimeout(run, time);
+        timer.unref?.();
+      } else run();
+    }
+  }
+  sendAttributionEvent10321(str) {
+    const text = String(str);
+    const parts = [text, '', '', '', '', '', '', '', ''];
+    const bufs = [];
+    for (const part of parts) {
+      const data = Buffer.from(part, 'utf8');
+      const len = Buffer.alloc(4);
+      len.writeInt32BE(data.length, 0);
+      bufs.push(len, data);
+    }
+    bufs.push(Buffer.from([0]));
+    const payload = Buffer.concat(bufs);
+    this.logChallenge({
+      event: 'send10321',
+      raw: text,
+      payloadLen: payload.length,
+      payloadHex: payload.toString('hex'),
+    });
+    this.send(10321, payload, 9);
+    return payload;
+  }
   update() {
     const buffer = this._queue.get();
     const length = buffer.readUIntBE(2, 3);
@@ -205,7 +311,11 @@ class Messaging {
         if (this.action.once) this.close('target friend update received');
       }
     }
-    if (type === 20108 || type === 49001) return;
+    if (type === 20108) {
+      if (payload.length) this.on20108(payload);
+      return;
+    }
+    if (type === 49001) return;
     if (type === 24125 && this.action.mode === 'leave-room' && this.actionSent) {
       const reason = payload.length >= 4 ? payload.readInt32BE(0) : null;
       if (reason === 0) {
