@@ -5,9 +5,35 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
-## [Unreleased]
+## [0.5.2] — 2026-12-29
 
 ### Добавлено
+- **Полные битовые тела v70.877** (`lib/BattleVision.js` + `data/vision-tables.json.gz`,
+  `data/maps-grids.json.gz`): Character tail (hero-ветки, статус-блок, own-блок, weapon-skill,
+  список скиллов, баффы, 4 слота состояний с `cooldowns/timers`, `MaxCharge`, `SkillChangeType`,
+  `OverchargedVersion`), Item (`items_logic.csv` типы), AreaEffect (`area_effects_logic.csv`),
+  Projectile (`SpecialTrailEffect2`, `PreExplosionTimeMs`, `IgnoreLevelBorder`, компоненты).
+  Таблицы: 156 items, 908 areas, 827 projectiles, 1076 карт с флагами тайлов (`maps.csv`+`tiles.csv`);
+  фикстуры: свой персонаж `bodyDecoded:true`, `hp/maxHp=7800/7800`, `ammo=4`, скиллы, 4 item-тела.
+- **Brawl TV / спектейт v70.877**: `lib/VisionSpectator.js` (`format:'v70.877-spectator'`) для кадров
+  `flag1=true` (10 игроков, Showdown, карта 17×62, 1871 tile-бит, 9 character-объектов, координаты
+  `data+0x304==0x0d` как signed16); `Spectate.js` без `--channel` сам выбирает живой канал.
+- **Диагноз `login rejected silently`**: сервер рвёт TCP сразу после `Login` при IP-кулдауне /
+  Integrity gate (не Wildcat); `lib/Client.js` пишет `.runtime/login-cooldown.json` (120 с по
+  умолчанию, `--login-cooldown-ms`/env, `0` отключает), отказывает без открытия сокета, пишет
+  стадию/время в `.runtime/last-rejected.json`, честный текст ошибки.
+- **Устойчивость к серии `20108`**: `Client.request()` ждёт окно первого челленджа после `login`,
+  ставит эпохи начала/конца, отменяет waiter и повторяет запрос до `challengeRetries+1` попыток
+  (`challengeGraceMs`/`challengeRetries`), не ретраит серверный отказ; `tests/request-challenge.test.js`.
+- **Проверка Wildcat-скрипта**: `docs/SCRIPT-CHECK-2026-12-29.md` — `sourceHash 0a2a3702…` не менялся,
+  эскалированные `20108` генерируются сервером независимо от скрипта.
+- **`data/libg.so`** добавлен в git (22 МБ), чтобы `api.libg.base.readU32()`/`NativeFunction`
+  работали в собранном `Nulls.js`/zip, а не только локально.
+- **Лёгкая доставка лицензии**: зеркало `bs-apk-mirror` теперь вырезает из уже скачанного на
+  раннере APK 696-байтный блок `0x544e3713` и публикует `client-license.bin` + пул `licenses/`,
+  а в `latest.json` — `license_url/license_sha256/license_size`. `utils/LicenseUpdater.js` сначала
+  тянет 696 байт raw-файлом (fallback — Range по APK). Ноль лишних прогонов раннеров и гигабайт
+  трафика на клиента.
 - **Экспериментальный минтинг уникальной лицензии**: `utils/LicenseMint.js` +
   `tools/mint-license.js` (npm `license:mint`). Разобрана раскладка блока `0x544e3713`:
   56 opaque-байт заголовка, `uint16LE len1` по +56, поле A (`len1`), `uint16LE len2` по
@@ -33,6 +59,14 @@
   флип байта 61 и байта 695 → `LoginFailed error=8`, подлинный свежий блок из `nb-fresh`
   → `LoginOk (0:281379512)`. Вывод: сервер аутентифицирует лицензию, бит-флип не проходит
   вход; инструмент оставлен выключенным, общий подлинный блок сервер принимает.
+
+### Известные ограничения
+- WeaponThrower/Samurai/MagicalGirl и часть ботов пока декодируются через hp-scan (границы тела
+  находятся по цепочке предметов).
+- Нет live-кадров с projectile/area-объектами — эти тела проверены синтетикой и layout из libg.
+- Brawl TV карта 25×32 отсутствует в APK `maps.csv` (декодер спектатора отдельный).
+- Уникальный *подлинный* блок лицензии можно получить только новым скачиванием APK/запуском
+  зеркала (`dnull.xyz/latest_bs` без Range); бит-флип сервер отвергает `error=8`.
 
 ## [0.5.1] — 2026-12-28
 

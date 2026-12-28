@@ -429,5 +429,20 @@
     "typeGetter": "0x1056d94",
     "version": 23,
     "source": "libg v70 70.877"
+  },
+  "12541": {
+    "encoder": "0x1056fd8",
+    "decoder": "0x105703c",
+    "typeGetter": "0x10570a4",
+    "version": 9,
+    "layout": "pair (2 VInt) + VInt type + VInt -1 + VInt -1",
+    "source": "libg v70 70.877"
+  },
+  "14353": {
+    "encoder": "0x105883c",
+    "decoder": "0x1058840",
+    "typeGetter": "0x1058844",
+    "version": 23,
+    "source": "libg v70 70.877"
   }
 }

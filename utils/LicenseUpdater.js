@@ -264,6 +264,12 @@ async function resolveMirror(mirrorUrl, opts) {
     file: meta.file ?? null,
     url: primary,
     fallbackUrl: canonical && canonical !== primary ? canonical : null,
+    licenseUrl: typeof meta.license_url === 'string' && /^https?:\/\//.test(meta.license_url)
+      ? meta.license_url
+      : null,
+    licenseSha256:
+      typeof meta.license_sha256 === 'string' ? meta.license_sha256.toLowerCase() : null,
+    licenseSize: Number(meta.license_size) > 0 ? Number(meta.license_size) : null,
     mirrorUrl: url,
   };
 }
@@ -363,34 +369,54 @@ async function update(options = {}) {
   }
 
   let extracted;
-  try {
-    const candidates = [apkUrl];
-    if (mirror?.fallbackUrl) candidates.push(mirror.fallbackUrl);
-    let lastError = null;
-    for (const candidate of candidates) {
-      try {
-        extracted = await fetchLicence(candidate, mirror?.size ?? null, opts);
-        apkUrl = candidate;
-        break;
-      } catch (error) {
-        lastError = error;
+  // Preferred cheap path: mirror publishes the extracted 696-byte licence
+  // sidecar (raw GitHub). 696 bytes instead of a range read of the 1.36 GB APK.
+  if (!options.apkUrl && mirror?.licenseUrl) {
+    try {
+      const { res } = await fetchFollow(
+        mirror.licenseUrl,
+        { headers: { 'User-Agent': 'nulls-headless-client' } },
+        opts,
+      );
+      if (res.ok) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        const maxSidecar = mirror.licenseSize && mirror.licenseSize > 0 ? mirror.licenseSize : 8192;
+        const digestOk = !mirror.licenseSha256 || mirror.licenseSha256 === sha256(buf);
+        if (validLicence(buf) && buf.length <= maxSidecar && digestOk)
+          extracted = { licence: buf, size: mirror.size, cdOff: null, sidecar: true };
       }
+    } catch {}
+  }
+  if (!extracted) {
+    try {
+      const candidates = [apkUrl];
+      if (mirror?.fallbackUrl) candidates.push(mirror.fallbackUrl);
+      let lastError = null;
+      for (const candidate of candidates) {
+        try {
+          extracted = await fetchLicence(candidate, mirror?.size ?? null, opts);
+          apkUrl = candidate;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!extracted) throw lastError;
+    } catch (error) {
+      return {
+        ...base,
+        ok: false,
+        status: 'error',
+        reason: 'apk-fetch-failed',
+        error: error.message,
+        stale: local.valid ? !local.matchesMeta : true,
+        changed: false,
+        wrote: false,
+        mirror: mirrorInfo,
+        apk: apkUrl,
+        durationMs: Date.now() - startedAt,
+      };
     }
-    if (!extracted) throw lastError;
-  } catch (error) {
-    return {
-      ...base,
-      ok: false,
-      status: 'error',
-      reason: 'apk-fetch-failed',
-      error: error.message,
-      stale: local.valid ? !local.matchesMeta : true,
-      changed: false,
-      wrote: false,
-      mirror: mirrorInfo,
-      apk: apkUrl,
-      durationMs: Date.now() - startedAt,
-    };
   }
 
   const licence = extracted.licence;
