@@ -225,3 +225,86 @@ test('20108 executeCode timeout kills sandbox and produces no 10321 reply', asyn
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+const escalatedFixture = require('./fixtures/challenge-20108-escalated.json');
+
+test('20108 escalated obfuscated arithmetic challenge (16:34:29) returns 63487', async () => {
+  const old = global.Debugger;
+  global.Debugger = { info() {}, warn() {}, error: (msg) => assert.fail(msg) };
+  const root = path.join(rootBase, '.runtime', `test-20108-esc1-${process.pid}`);
+  fs.rmSync(root, { recursive: true, force: true });
+  try {
+    const { m, chunks } = makeMessaging(root);
+    const fixture = escalatedFixture[0];
+    await m.on20108(Buffer.from(JSON.stringify(fixture.raw)));
+    assert.equal(chunks.length, 2);
+    assert.equal(parse10321(chunks[1]).strings[0], String(fixture.expected));
+  } finally {
+    global.Debugger = old;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('20108 escalated NativeFunction + $armv8_armv7 challenge (16:34:32) returns 24586', async () => {
+  const old = global.Debugger;
+  global.Debugger = { info() {}, warn() {}, error: (msg) => assert.fail(msg) };
+  const root = path.join(rootBase, '.runtime', `test-20108-esc2-${process.pid}`);
+  fs.rmSync(root, { recursive: true, force: true });
+  try {
+    const { m, chunks } = makeMessaging(root);
+    const fixture = escalatedFixture[1];
+    await m.on20108(Buffer.from(JSON.stringify(fixture.raw)));
+    assert.equal(chunks.length, 2);
+    assert.equal(parse10321(chunks[1]).strings[0], String(fixture.expected));
+  } finally {
+    global.Debugger = old;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('20108 NativeFunction emulates libg+0xbc050c and exposes Frida globals while staying isolated', async () => {
+  const old = global.Debugger;
+  global.Debugger = { info() {}, warn() {}, error: (msg) => assert.fail(msg) };
+  const root = path.join(rootBase, '.runtime', `test-20108-frida-${process.pid}`);
+  fs.rmSync(root, { recursive: true, force: true });
+  try {
+    const { m, chunks } = makeMessaging(root);
+    const code = [
+      'const libg = this.api.libg;',
+      'const fn = new NativeFunction(libg.base.add(0xbc050c), "int", ["int", "int"]);',
+      'const unknown = new NativeFunction(libg.base.add(0x1000), "int", []);',
+      'return {',
+      '  arm64: $armv8_armv7(12303815, 9824703),',
+      '  call: fn(47148, 55406),',
+      '  unknown: unknown(),',
+      '  arch: Process.arch,',
+      '  ptrSize: Process.pointerSize,',
+      '  moduleOk: Process.getModuleByName("libg.so").name,',
+      '  read: libg.base.readU32(),',
+      '  globals: [typeof NativeFunction, typeof NativeCallback, typeof NativePointer, typeof Memory, typeof Interceptor, typeof Module, typeof $bindings].join(","),',
+      '  leak: [',
+      '    typeof __readLibg,',
+      '    NativeFunction.constructor("return typeof process")(),',
+      '    libg.base.readU32.constructor("return typeof require")(),',
+      '    $armv8_armv7.constructor("return typeof fs")(),',
+      '    typeof process, typeof require, typeof Buffer,',
+      '  ].join(","),',
+      '};',
+    ].join('\n');
+    await m.on20108(Buffer.from(JSON.stringify({ action: 'executeCode', scope: 1, code })));
+    assert.equal(chunks.length, 2);
+    const out = JSON.parse(parse10321(chunks[1]).strings[0]);
+    assert.equal(out.arm64, 12303815);
+    assert.equal(out.call, 10100);
+    assert.equal(out.unknown, 0);
+    assert.equal(out.arch, 'arm64');
+    assert.equal(out.ptrSize, 8);
+    assert.equal(out.moduleOk, 'libg.so');
+    assert.equal(out.read, 0x464c457f);
+    assert.equal(out.globals, 'function,function,function,object,object,object,function');
+    assert.equal(out.leak, 'undefined,undefined,undefined,undefined,undefined,undefined,undefined');
+  } finally {
+    global.Debugger = old;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
