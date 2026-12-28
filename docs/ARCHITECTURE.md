@@ -18,8 +18,22 @@ Program.js                      точка входа: CLI
               │     ├── Crypto/NullsCrypto.js  шифрование/дешифрование Native19
               │     └── Messaging/LogicLaserMessageFactory.js   id → класс сообщения
               └── DataStream/Queue.js          накопление входящих байтов
-утils/                           крипто-хелперы, прокси, теги, лицензия, обновление
+utils/                           крипто-хелперы, прокси, теги, лицензия, обновление
 DataStream/ByteStream.js         единственный кодек: VInt, строки, ссылки, boolean-биты
+
+Боевой UDP-контур:
+  lib/Play.js            автономный прогон: комната/подбор → 24112 → контроллер
+    └── lib/BattleController.js   ведёт персонажа по VisionUpdate, шлёт инпуты
+         └── lib/BattleSession.js   UDP-канал, очередь инпутов, handledInputs
+              ├── lib/BattleProtocol.js  10555 ClientInput, 24109/24112 кадры
+              ├── lib/SpectateUdp.js     XSalsa20-Poly1305 (ключ 80 Б из 24112)
+              └── lib/BattleVision.js → lib/VisionState.js   декодер v70.877 и состояние
+Наблюдение:
+  lib/Spectate.js → lib/BrawlTV.js (24700/24701), lib/VisionState.js
+Песочница 20108:
+  Messaging/Messaging.js → Messaging/challengeWorker.js (worker_threads + vm)
+Лицензия:
+  lib/CLI.js → utils/LicenseUpdater.js ← tools/update-license.js / update-license.sh
 ```
 
 Зависимости идут строго сверху вниз: `Actions` не знает о сокете, `Protocol` не знает о `Client`, `ByteStream` не знает ни о чём. Обратные импорты запрещены — они превращают слои в клубок.
@@ -99,6 +113,10 @@ stopped → connecting → authenticating → setting-profile → online
 | `.runtime/commands/*.json` | очередь команд `fleet command` | нет |
 | `.runtime/results/*.json` | результаты этих команд | нет |
 | `.runtime/udp-proxies.json` | проверенные SOCKS5 для UDP-канала боя (до 32) | нет |
+| `.runtime/license-meta.json` | кэш метаданных блока лицензии (`apk.sha256`, размер/head/sha, `updatedAt`) | нет |
+| `.runtime/update-license.log` | лог cron-обёртки `tools/update-license.sh` (~500 строк) | нет |
+| `.runtime/proxies.json`, `.runtime/proxy-bad.json` | пул рабочих и отбракованных прокси | нет |
+| `.runtime/challenge-log.jsonl` | журнал `20108 executeCode`: задачи, ошибки, алерт `suspiciousCode` | нет |
 | `.runtime/candidates/` | pid, `status.json`, `run.log`, аккаунты раннера кандидатов | нет |
 | `.runtime/connect.json` | токен авторизации `tools/connect.js`, режим `0600` | нет |
 | `working-proxies.json` | пул рабочих прокси от `proxy-watch` | нет |
@@ -175,17 +193,26 @@ stopped → connecting → authenticating → setting-profile → online
 | `lib/CandidateRunner.js` | автономный прогон кандидатов, рост флота | `.runtime/candidates/status.json` |
 | `lib/CandidateLoop.js` | выбор события и машина состояний боя | фазы `idle/queued/loading/battle/ended/…` |
 | `lib/MatchmakingGate.js` | ограничение одновременных подборов | лимит `--max-queued` |
-| `lib/BattleSession.js` | UDP-канал боя через SOCKS5 | события `packet/vision/warning/close` |
-| `lib/BattleProtocol.js` | кадры боевого канала | границы `readArray`, состав connection |
-| `lib/BrawlTV.js` | каналы и следующие трансляции | id 24700/24701 |
+| `lib/BattleSession.js` | UDP-канал боя, очередь инпутов `10555`, хелперы `move/attack/super/gadget/emote/spray/hypercharge/overcharge` | события `packet/vision/warning/close`, `handledInputs` |
+| `lib/BattleProtocol.js` | кадры боевого канала (`10555` ClientInput, `24109`, `24112`) | границы `readArray`, состав connection |
+| `lib/BattleVision.js` | декодер `24109 VisionUpdate` v70.877 (`decodeV70` + legacy-фолбэк) | `bodyDecoded`, координаты/сущности/события |
+| `lib/VisionState.js` | состояние мира по кадрам, diff-события `spawn/move/damage/heal/death/revive/despawn` | `apply(frame, meta.previous)` |
+| `lib/BattleController.js` | автономное управление: waypoint/враг, атака, супер, гаджет, эмоция, спрей, гиперзаряд | `start/stop`, `stats` |
+| `lib/Play.js` | команда `play`: комната/подбор/код, ожидание `24112`, отчёт JSON | привязка контроллера к актуальной сессии |
+| `lib/Spectate.js` | `spectate`/Brawl TV: `14104`, `20559`/`24112`, UDP, `24105`/`23456` | завершение по `--seconds`/stop-spectate |
+| `lib/SpectateUdp.js` | UDP-сессия наблюдения/боя: `10555` каждые 50 мс, `UdpCipher` | XSalsa20-Poly1305, пустой ключ — plaintext |
+| `lib/BrawlTV.js` | каналы и следующие трансляции (`24700`/`24701`) | id 24700/24701 |
+| `lib/ProxySources.js` | загрузка и отбор публичных прокси (61 список: socks5/socks4/http) | отсев приватных сетей, кредов и URL с путём |
+| `lib/ProxyPool.js`, `lib/ProxyRotator.js` | скоринг, проверка, ротация прокси per-account | `.runtime/proxies.json` |
+| `utils/LicenseUpdater.js` | Range-загрузка блока лицензии из зеркала, кэш, атомарная запись | `.runtime/license-meta.json`, коды `--check` |
+| `Messaging/challengeWorker.js` | изолированный worker для `20108 executeCode` (`node:vm`, лимит 1 с/2 с, 48 МБ) | `api = {bindings, libg, libc, send}`, leaf-эмулятор ARM64, `$armv8_armv7` |
 | `lib/ClubStream.js` | серверная лента клуба | типы записей и `entryId` |
-| `lib/ProxySources.js` | загрузка и отбор публичных прокси | отсев приватных сетей и учётных данных |
-| `Messaging/Messaging.js` | кадрирование, крипто, диспетчер, keep-alive | формат заголовка 7 байт, версии кадров |
+| `Messaging/Messaging.js` | кадрирование, крипто, диспетчер, keep-alive, `20108` → worker | формат заголовка 7 байт, версии кадров, `10321` v9 |
 | `Messaging/LogicLaserMessageFactory.js` | id → класс сообщения | обработку `loginOkCandidates`, `ownHomeCandidates` |
 | `DataStream/ByteStream.js` | кодек примитивов | семантику `writeString` (-1) vs `writeRequiredString` (0) |
 | `DataStream/Queue.js` | буфер входящих байтов | `size()`/`release()` — на них завязан `pendingJob` |
 | `utils/Debugger.js` | глобальный `Debugger` (`warn/info/error/fatal`) | наличие глобала после `require` |
-| `utils/ProxyConnect.js` | `parseProxy`, `connectSocket`, SOCKS5/HTTP CONNECT, UDP-ассоциация | `parseProxy` и `connectSocket` использует внешний код |
+| `utils/ProxyConnect.js` | `parseProxy`, `connectSocket`, SOCKS5/SOCKS4/HTTP CONNECT, UDP-ассоциация | `parseProxy` и `connectSocket` использует внешний код |
 | `utils/TagCodec.js` | тег ↔ LogicLong | `logicLongToTag(hi, lo)`, `tagToLogicLong(tag)` |
 | `utils/HomeAge.js` | состояние возраста из Home | возврат `{state, …}` или `null` |
 | `utils/NullsLicense.js` | подмешивание лицензии APK в hello | `config.loginClientSeed`, `config.createHelloExtra` |
@@ -200,17 +227,21 @@ stopped → connecting → authenticating → setting-profile → online
 `tools/package_release.py` — единственный источник zip-архива и однофайлового
 `Nulls.js`; руками ни то, ни другое не правится.
 
-- **Состав.** В бандл входят исходники из `DIRECTORIES`/`FILES`, `package.json`,
-  `package-lock.json`, `config.json`, `docs/` и только production-зависимости
-  (`blakejs`, `colors`, `tweetnacl` и их транзитивное дерево). Набор production-пакетов
-  считается по `package-lock.json`: записи с `dev: true` / `devOptional` исключаются
-  вместе со всем содержимым, `node_modules/.bin`, `.package-lock.json` и npm-кэши
-  не попадают никогда. Поэтому `eslint`, `globals` и прочие devDependencies бандл
-  не раздувают.
+- **Состав.** В бандл входят только файлы, отслеживаемые git (`git ls-files`), из
+  `DIRECTORIES`/`FILES`, `package.json`, `package-lock.json`, `config.json`,
+  `client-license.bin`, четырёх runtime-документов из `DOC_FILES`, `tests/` и
+  production-зависимостей (`blakejs`, `colors`, `tweetnacl` и их транзитивное дерево).
+  Набор production-пакетов считается по `package-lock.json`: записи с `dev: true` /
+  `devOptional` исключаются вместе со всем содержимым, `node_modules/.bin`,
+  `.package-lock.json` и npm-кэши не попадают никогда. Локальные ignored-артефакты
+  (`data/libg.so`, `*.bak`, `tools/patch-license.js`, дампы) в бандл и zip не попадают,
+  поэтому сборка локально совпадает со сборкой в CI.
 - **Детерминизм.** Файлы сортируются по POSIX-пути, gzip пишется с `mtime=0`,
   отметки времени и права в zip фиксированы. Одинаковые исходники дают одинаковый
   sha256 архива; содержимое `Nulls.js` сверяется по хешу распакованного payload,
-  потому что gzip-поток зависит от версии zlib.
+  потому что gzip-поток зависит от версии zlib. Тест `challenge-20108` не зависит от
+  локального `data/libg.so`: для него создаётся разреженная заглушка с ELF-магией и
+  инструкцией `mov w0,#0x2774; ret` по смещению `0xbc050c`.
 - **Режимы.** `npm run bundle` собирает zip рядом с клоном и `Nulls.js` в корень;
   `npm run bundle:check` собирает во `$TMPDIR` и сравнивает с закоммиченным
   `Nulls.js` (код 1 при расхождении). `node Nulls.js --self-test` проверяет
@@ -231,5 +262,7 @@ stopped → connecting → authenticating → setting-profile → online
 - `docs/COMMANDS.md` — список команд и параметров.
 - `docs/SCRIPTS.md` — контракт для внешних скриптов.
 - `docs/VERIFICATION.md` — что подтверждено на живом сервере, а что нет.
-- `docs/REQUESTS.md`, `docs/MATCHMAKING.md`, `docs/BRAWL_TV.md`, `docs/BATTLE_UDP.md` — детали подсистем.
+- `docs/REQUESTS.md`, `docs/MATCHMAKING.md`, `docs/BRAWL_TV.md`, `docs/BATTLE_UDP.md`, `docs/BATTLE-LIVE.md` — детали подсистем.
+- `docs/CHALLENGE-20108.md`, `docs/CHALLENGE.md` — `20108 executeCode`, `10321` и песочница.
+- `docs/PROXY-POOL.md`, `docs/APK-UPDATE.md` — пул прокси и обновление лицензии/APK.
 - `docs/native/` — выписки из нативной библиотеки, на которых построены декодеры.

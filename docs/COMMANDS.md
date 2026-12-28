@@ -19,9 +19,9 @@
 | friends | полный серверный список |
 | friends-online | только явно подтверждённые онлайн, неизвестные учитываются отдельно |
 | top | рейтинг игроков: `--type 0 [--local] [--brawler 16:0]`; теги, места, очки |
-| spectate | `--tag '#TAG' [--brawl-tv] [--seconds N]`; цель в бою, 14104 v9 + 20559/24112 + UDP 24109 + keepalive 10555, выход по 24105/23456/`--seconds` |
+| spectate | `--tag '#TAG' [--brawl-tv] [--channel ID] [--seconds N]`; цель в бою, 14104 v9 (третий nullable byte-array; для Brawl TV — null) + 20559/24112 + UDP `24109 VisionUpdate` + keepalive 10555, выход по 24105/23456/`--seconds` |
 | stop-spectate | остановка наблюдения и повторный вход с подтверждением Home |
-| brawl-tv | `[--channel ID]` / `--tag '#TAG' [--seconds N]`; полный поток наблюдения Brawl TV (TV-флаг true) |
+| brawl-tv | `[--channel ID]` / `--tag '#TAG' [--seconds N]`; полный поток наблюдения Brawl TV (TV-флаг true), live-разбор `VisionUpdate` |
 | brawl-tv-channels | список каналов Brawl TV, ответ 24700 |
 | brawl-tv-next | `--channel ID`; следующий игрок/поток канала, ответ 24701 |
 
@@ -86,6 +86,40 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 
 Выбор бойца в лобби — `team-brawler --experimental --brawler <id|16:N|имя>`: пакет 14375 (int32 слот + int32 числовой id бойца), подтверждение берётся из 24124 TeamData. Имена берутся из `data/brawlers.json` (`Gunslinger`, `BullDude`, …). Живьём выбор в лобби не подтверждён: в лобби из двух аккаунтов сервер принимает 14375 молча, но `brawler` в TeamData не меняет — подробности в [REQUESTS.md](REQUESTS.md#проверка-в-активном-лобби-из-двух-аккаунтов-21112026). В обычной команде одинаковые бойцы запрещены (сервер отвечает 24129 с кодом 17). Карты каталога могут отсутствовать в текущей ротации. Дружеский старт проверен двумя ботами, обычная очередь и отмена одним. Бот не управляет персонажем в самом матче.
 
+## Бой по UDP и автономный `play`
+
+`--battle-transport udp` включает боевой UDP-канал (SOCKS5 или напрямую). Входящие
+`24109 VisionUpdate` v70.877 разбираются в `lib/BattleVision.js` (`own`, игроки,
+сущности, события), шифрование `UdpCipher` — XSalsa20-Poly1305 из `24112`. Хелперы
+`BattleSession`: `move/moveBy/stop/attack/attackAngle/super/superAngle/gadget/emote/
+spray/hypercharge/overcharge`; очередь неподтверждённых инпутов сверяется по
+`handledInputs`. Подробности: [BATTLE_UDP.md](BATTLE_UDP.md), [BATTLE-LIVE.md](BATTLE-LIVE.md).
+
+```sh
+node Program.js play --account accounts/bot.json --seconds 20 --matchmake
+node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 \
+  --gadget --emote 1 --hypercharge --spray 2
+node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-super
+```
+
+| Флаг `play` | Поведение |
+|---|---|
+| `--account FILE` / `--name NICK` | существующий аккаунт или новый гость |
+| `--seconds N` | длительность боя, по умолчанию 20 (минимум 1) |
+| `--matchmake` / `--code X...` / `--practice` | обычный подбор / вход в комнату по коду / тренировка; по умолчанию создаётся дружеская комната (`--room-type`, по умолчанию 1) с ботами |
+| `--waypoint x,y` | цель движения; без неё — ближайший враг или центр карты `2400,4500` |
+| `--gadget`, `--emote N`, `--hypercharge`, `--spray N` | периодические UDP-инпуты `10555` (гаджет/супер/эмоция/спрей/гиперзаряд) |
+| `--blind` | слать движение без `VisionUpdate` (fallback, если кадры ещё не пришли) |
+| `--no-attack`, `--no-super`, `--attack-interval MS`, `--control-interval MS` | управление автоатакой/супером и периодами |
+| `--battle-wait SEC` | ожидание `24112` после ready, по умолчанию 12 |
+| `--quiet` | скрыть предупреждения `[w]`/`[warn]` |
+
+Команда возвращает JSON-отчёт: `mode`, `battleStarted`, `seconds`, `visionFrames`,
+`decodedFrames`, `worldDecoded`, `worldError`, `own {id,x,y,hp,alive}`, `entities`,
+`inputAck`, `controller {moves, attacks, supers, gadgets, emotes, hypercharges, sprays,
+blindMoves}`, `udp`. Отправка инпутов и live-декодер проверены на живых кадрах; игровой
+результат (урон/победа) сервером не подтверждён — команда считается экспериментальной.
+
 ## Приглашения в лобби
 
 `team-invite --tag '#TAG'` проверяет принятую дружбу либо членство в вашем клубе и ждёт появления приглашения в серверном состоянии. Игрок должен быть онлайн и принимать приглашения.
@@ -127,6 +161,21 @@ sh tools/update-license.sh                       # лог .runtime/update-licens
 `.runtime/license-meta.json`; совпадение sha с `latest.json` и файлом пропускает Range-чтение.
 Запись только атомарная (`tmp` + `rename`, режим `0600`). Недоступное зеркало в `--if-stale`
 даёт `status=offline` и код 0; в `--check` — код 2.
+
+| Флаг `tools/update-license.js` | Поведение |
+|---|---|
+| `--json` | один JSON-объект (`ok`, `status`: `fresh` / `updated` / `available` / `offline` / `error`, `changed`, `wrote`, `cached`, `skippedNetwork`, `licence_size`, `licence_head`, `mirror`, `error`) |
+| `--check` | ничего не пишет; коды выхода 0 свежая, 1 устарела, 2 ошибка/зеркало недоступно |
+| `--write` | скачать блок и атомарно записать `--out` (по умолчанию `client-license.bin`) |
+| `--if-stale` | авто-режим для cron: пропустить Range при совпадении кэша, вернуть 0 при недоступном зеркале |
+| `--force` | игнорировать `.runtime/license-meta.json` и перечитать signing block |
+| `--timeout MS` | таймаут одного запроса, по умолчанию 15000 |
+| `--mirror URL` / `--url URL` | зеркало `latest.json` / прямой APK вместо зеркала |
+| `--out FILE` / `--root DIR` | путь блока относительно корня и корень проекта |
+
+NPM-скрипты: `npm run license:update`, `license:check`, `license:auto`, `license:auto:sh`.
+Переменные окружения: `NULLS_LICENSE_MIRROR` (зеркало), `NULLS_LICENSE_TIMEOUT_MS`
+(таймаут), `NULLS_AUTO_UPDATE_LICENSE=0|1` (автоподмена при входе).
 
 Cron (Termux `crond`, ежедневно 04:00):
 

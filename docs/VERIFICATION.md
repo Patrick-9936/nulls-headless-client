@@ -1,4 +1,32 @@
-# Проверка выпуска 0.3.1
+# Проверка выпусков
+
+## 0.5.0–0.5.1, 28 декабря 2026 (актуальная сборка 70.877)
+
+Клиент и сервер `brawl.server.dnull.xyz:9339` на Nulls Brawl 70.877
+(`appBinaryVersion 70.877`, content `70.877.23`, fingerprint
+`94289fa5c1e91af23bf80e317b2f698bec9ec1df`). Исторические разделы 0.3.1 и ниже
+оставлены как архив; актуальные детали — в `docs/VERIFICATION-v70.md`,
+`docs/BATTLE-LIVE.md`, `docs/BRAWL_TV.md`, `docs/BATTLE_UDP.md`.
+
+| Проверка | Результат |
+|---|---|
+| `client-license.bin` | обновлён до 696-байтного блока из APK 70.877 (head `be722f11`); прежние 741/698/622 байт сервер отвергал с `LoginFailed error=8/11` |
+| Автообновление лицензии | `tools/update-license.js` (`--check/--write/--if-stale/--json/--force`), зеркало `bs-apk-mirror`, HTTP Range, кэш `.runtime/license-meta.json`, атомарная запись `0600`; покрыто `tests/license-update.test.js` |
+| Автоподмена при входе | `login`/`create-account` обновляют блок до входа при устаревшем кэше и один раз повторяют вход после `LoginFailed error=8/11` |
+| Brawl TV и `spectate` | `brawl-tv-channels` (24700), `brawl-tv-next` (24701), `brawl-tv --channel N`, `spectate --tag/--brawl-tv`: `14104` v9 + `20559`/`24112`, UDP-сессия, приём `24109 VisionUpdate`, выход по `24105`/`23456`/`--seconds` |
+| Декодер `24109 VisionUpdate` v70.877 | полная схема (свой персонаж, игроки, режимы, карта, сущности, события); офлайн 320/320 живых кадров; `decodeLegacy` оставлен фолбэком |
+| UDP-шифрование | `UdpCipher` XSalsa20-Poly1305 (80-байтный ключ из `24112`), пустой ключ — plaintext; юнит-тесты в `tests/battle-codec.test.js` |
+| `play` (живой прогон) | `play --seconds 10`: 187/187 кадров, `own` жив, координаты сменились `(2550,9750) → (2710,9747)`, контроллер `moves: 22`, `attacks: 30`; отправка инпутов `10555` (move/attack/super/gadget/emote/spray/hypercharge) |
+| `20108 executeCode` | изолированный worker + `node:vm` (таймаут 1 с / kill 2 с, 48 МБ), `api={bindings,libg,libc,send}`, `NativeFunction`/`$armv8_armv7` по байтам `libg.so`; эскалированные фикстуры `tests/fixtures/challenge-20108-escalated.json` (63487 и 24586) |
+| Тесты | `npm test` (348 тестов в 0.5.1 на 28.12.2026), `npm run check`, `npm run lint`, `node Nulls.js --self-test` |
+
+Известные ограничения на 0.5.1: тела Projectile/AreaEffect/Item и хвост Character пока
+эвристические (`bodyDecoded:false`); кадры Brawl TV с `flag1=true` (10 игроков)
+разбирают заголовок/игроков/прямоугольник, но список объектов не найден; эффект
+UDP-инпутов `play` на игровой результат (урон/победа) сервером не подтверждён;
+`data/libg.so` не входит в git/релиз (без него ридеры `20108` возвращают нули).
+
+## Выпуск 0.3.1 (архив)
 
 21 ноября 2026. 0.3.1 — это 0.3.0 плюс авто-выбор языка интерфейса, управление TUI в
 vim-стиле и точная раскладка `LoginOk` 69.252. Ниже: что подтверждено на живом

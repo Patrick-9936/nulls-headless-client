@@ -1,7 +1,7 @@
 {
-  "version": "0.3.4",
-  "date": "2026-11-21",
-  "notes": "See VERIFICATION.md for conditions and server refusals. Loading does not implement gameplay.",
+  "version": "0.5.1",
+  "date": "2026-12-28",
+  "notes": "See VERIFICATION.md and VERIFICATION-v70.md for live checks and limits. Autonomous UDP play and the 20108 sandbox are experimental; Brawl TV flag1=true object lists and full projectile bodies remain heuristic.",
   "commands": [
     {
       "command": "login",
@@ -327,6 +327,11 @@
       "command": "club-recommendations",
       "status": "live-verified",
       "experimental": false
+    },
+    {
+      "command": "play",
+      "status": "tested-unconfirmed",
+      "experimental": true
     }
   ],
   "removed": {

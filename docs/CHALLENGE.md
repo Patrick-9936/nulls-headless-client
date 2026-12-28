@@ -188,6 +188,7 @@ So with the script's exact hello shape the server still rejects (same `error 11`
 * Exact `code` payload the server sends on 20108 is server-side; the faithful implementation is the generic sandbox above (execute any `code` with `scope&1`, answer 10321 with `JSON.stringify(result)`).
 * Whether the server strictly enforces `features[0]=="challenge"`, exact `modificationIds` presence, or forbids guest creation is unproven; the probe had exact hello and still got error 11.
 * `api.bindings` in the real client is a Frida/Wildcat runtime object; Node can only stub it. If server challenge code calls into `api.bindings`/`api.libg`, the captured code must be inspected and equivalent JS provided.
+* **Update 0.5.1 (28.12.2026):** `executeCode` now runs in `Messaging/challengeWorker.js` (`worker_threads` + `node:vm`, 1 s timeout, 48 MB heap) with `api = {bindings, libg, libc, send}`, Frida-like globals (`NativeFunction`, `NativePointer`, `NativeCallback`, `Memory`, `Module`, `Process`, `Interceptor`, `$bindings`, `$armv8_armv7`) and an ARM64 leaf-function emulator that reads real bytes from `data/libg.so`; escalated obfuscated challenges are covered by `tests/fixtures/challenge-20108-escalated.json`. Details and limits: [CHALLENGE-20108.md](CHALLENGE-20108.md) §6.
 
 ## 9. Evidence map (script funclets)
 

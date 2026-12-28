@@ -22,7 +22,11 @@
 | Клубы | создание, вход, чат, лента, заявки, роли, кик, приглашения, настройки, топ, рекомендации |
 | Лобби | создание комнаты и вход по коду, приглашения друга и соклубника, ответы, режим и карта, готовность |
 | Друзья | добавление по тегу, принятие, отказ, удаление, список и онлайн |
-| Бой | подбор, отмена, загрузка боя, UDP-кадры, Brawl TV и наблюдение за игроком |
+| Бой | подбор, отмена, загрузка боя, UDP-кадры `24109 VisionUpdate` v70.877 (свой персонаж, игроки, сущности, события) |
+| Автономный `play` | движение по waypoint/к ближайшему врагу, атака, супер, гаджет, эмоция, спрей, гиперзаряд через UDP-инпуты `10555` |
+| Наблюдение | Brawl TV (каналы, следующий игрок, поток) и `spectate` по тегу/каналу с live-разбором `VisionUpdate` |
+| Песочница `20108` | изолированный worker + `node:vm`: `api = {bindings, libg, libc, send}`, эмуляция `NativeFunction`/`$armv8_armv7` по байтам `libg.so`, ответы в `10321` |
+| Лицензия | автообновление блока из `bs-apk-mirror` по HTTP Range, cron-обёртка, автоподмена при входе по `LoginFailed 8/11` |
 | Флот | запуск десятков ботов, команды на лету, пауза и возобновление, статусы |
 | Интерфейс | интерактивное меню, CLI, четыре языка (ru / en / tr / zh), JSON-вывод для скриптов |
 | Связка | Nulls Connect: PIN на e-mail, bearer-токен, bind игрового аккаунта |
@@ -62,8 +66,8 @@ node TUI.js
 
 ```sh
 pkg install nodejs unzip
-unzip /sdcard/Download/nulls-headless-client-0.3.4.zip -d "$HOME"
-cd ~/nulls-headless-client-0.3.4
+unzip /sdcard/Download/nulls-headless-client-0.5.1.zip -d "$HOME"
+cd ~/nulls-headless-client-0.5.1
 node Program.js create-account --account accounts/bot-1.json --name 'МойБот' --once
 node Program.js login --account accounts/bot-1.json
 ```
@@ -153,9 +157,47 @@ node tools/fleet.js command --bot 1 --action leave-room
 `--type 0` — обычная команда, `--type 1` — дружеский бой. В обычной команде сервер
 запрещает одинаковых бойцов. Выбор бойца в лобби — `team-brawler --brawler <id> [--slot 0]`
 (пакет 14375, экспериментальная: раскладка восстановлена из libg, живьём сервер её пока
-не подтвердил — см. [`docs/REQUESTS.md`](docs/REQUESTS.md)). `--battle-transport udp`
-включает получение кадров боя и нейтральные пакеты, движение и атаки не реализованы:
-[`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md).
+не подтвердил — см. [`docs/REQUESTS.md`](docs/REQUESTS.md)).
+
+### Автономный бой (`play`) и UDP-инпуты
+
+`--battle-transport udp` включает боевой UDP-канал (через SOCKS5 или напрямую). Кадры
+`24109 VisionUpdate` v70.877 разбираются полностью (свой персонаж, игроки, сущности,
+события `move/damage/heal/death/revive/spawn/despawn`), входящие инпуты шифруются
+`UdpCipher` (XSalsa20-Poly1305 из `24112`, пустой ключ — plaintext-путь). `BattleSession`
+умеет отправлять `move/moveBy/stop/attack/attackAngle/super/superAngle/gadget/emote/spray/
+hypercharge/overcharge` и хранит очередь неподтверждённых инпутов по `handledInputs`.
+
+```sh
+node Program.js play --account accounts/bot.json --seconds 20 --matchmake
+node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 --gadget --emote 1 --hypercharge
+node Program.js play --account accounts/bot.json --code X5AMWKM --spray 2 --blind
+```
+
+Флаги: `--seconds N` (по умолчанию 20), `--matchmake` / `--code X...` / `--practice` /
+комната по умолчанию, `--waypoint x,y`, `--gadget`, `--emote N`, `--hypercharge`,
+`--spray N`, `--blind` (двигаться без `VisionUpdate`), `--no-attack`, `--no-super`,
+`--attack-interval MS`, `--control-interval MS`, `--battle-wait SEC`, `--room-type N`.
+Команда печатает JSON-отчёт (`visionFrames`, `decodedFrames`, `own`, `entities`,
+`inputAck`, `controller.stats`, `udp`). Контроллер — `lib/BattleController.js`, запуск —
+`lib/Play.js`. Подробности: [`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md) и
+[`docs/BATTLE-LIVE.md`](docs/BATTLE-LIVE.md).
+
+### Brawl TV и наблюдение
+
+```sh
+node Program.js brawl-tv-channels --account accounts/bot.json --once
+node Program.js brawl-tv-next --account accounts/bot.json --channel 2 --once
+node Program.js brawl-tv --account accounts/bot.json --channel 2 --seconds 30
+node Program.js spectate --account accounts/bot.json --tag '#TAG' --seconds 30
+node Program.js spectate --account accounts/bot.json --brawl-tv --channel 2 --seconds 30
+node Program.js stop-spectate --account accounts/bot.json --once
+```
+
+`14104 StartSpectateMessage` v70.877 несёт третий nullable byte-array (Brawl TV передаёт
+`null`), после `20559`/`24112` клиент держит UDP-сессию (`10555` каждые 50 мс), принимает
+`24109 VisionUpdate` и корректно завершает наблюдение по `24105`/`23456`/`--seconds`.
+Подробности: [`docs/BRAWL_TV.md`](docs/BRAWL_TV.md).
 
 Прогресс подбора (`x/6`, `x/10`) приходит от сервера и виден в `matchmaking` статуса.
 В `tools/candidates.js` следующий бот по умолчанию ждёт назначения матча предыдущему
@@ -280,8 +322,8 @@ node tools/proxy-watch.js --pool-limit 500
 считается туннель, получивший корректный `ServerHello` от сервера игры. Трафик устройства
 не перенаправляется.
 
-Автоматический самовосстанавливающийся пул (57 публичных списков → TCP → ClientHello/
-ServerHello, скоринг, ротация per-account, два VPS + merge):
+Автоматический самовосстанавливающийся пул (61 публичный список socks5/socks4/http → TCP →
+ClientHello/ServerHello, скоринг, ротация per-account, два VPS + merge):
 
 ```sh
 node tools/proxy-pool.js once
@@ -346,8 +388,11 @@ npm run bundle:check  # пересобрать в $TMPDIR и сверить с �
 | [`docs/COMMANDS.md`](docs/COMMANDS.md) | все команды, флаги, примеры |
 | [`docs/REQUESTS.md`](docs/REQUESTS.md) | приглашения, заявки, регионы, встроенные боты |
 | [`docs/MATCHMAKING.md`](docs/MATCHMAKING.md) | подбор, очереди, неизвестный исход |
-| [`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md) | кадры боя по UDP |
+| [`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md) | кадры боя по UDP и `play` |
+| [`docs/BATTLE-LIVE.md`](docs/BATTLE-LIVE.md) | live-разбор `VisionUpdate` v70.877 и проверка `play` |
 | [`docs/BRAWL_TV.md`](docs/BRAWL_TV.md) | наблюдение и каналы |
+| [`docs/CHALLENGE-20108.md`](docs/CHALLENGE-20108.md) | `20108 executeCode`: разбор и изолированная песочница |
+| [`docs/PROXY-POOL.md`](docs/PROXY-POOL.md) | пул прокси: сбор, проверка, ротация |
 | [`docs/ROOM_CODES.md`](docs/ROOM_CODES.md) | коды комнат |
 | [`docs/TUI.md`](docs/TUI.md) | меню, навигация, формы |
 | [`docs/I18N.md`](docs/I18N.md) | языки интерфейса и как добавить свой |
@@ -366,8 +411,15 @@ npm run bundle:check  # пересобрать в $TMPDIR и сверить с �
 
 ## Ограничения
 
-- Игра не запускается: клиент говорит по протоколу, но не рендерит и не играет.
-- Управление бойцом, движение и атаки не реализованы.
+- Игра не запускается: клиент говорит по протоколу, но не рендерит игровой мир.
+- Автономный `play` и UDP-управление экспериментальны: отправка инпутов и live-декодер
+  проверены на живых кадрах, но влияние на игровой результат (урон, победа) сервером не
+  подтверждено; полные тела Projectile/AreaEffect/Item пока эвристические.
+- Кадры Brawl TV с `flag1=true` (10 игроков): заголовок/игроки/прямоугольник разбираются,
+  список объектов в этом layout не найден.
+- `20108 executeCode` эмулирует только leaf-функции ARM64 (`NativeFunction`) по байтам
+  `data/libg.so`; сам файл `data/libg.so` не коммитится и в релиз не входит, для эмуляции
+  его нужно положить локально из APK.
 - Серверные рекомендации клубов и ранжирование — на стороне сервера.
 - `Supercell ID`, подтверждение возраста, смена уже заданного ника — не поддерживаются.
 - Долгая работа ботов на телефоне упирается в ограничения Android, а не в клиент.

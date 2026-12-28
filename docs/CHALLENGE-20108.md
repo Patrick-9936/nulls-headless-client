@@ -318,3 +318,50 @@ Live probes recorded in `docs/HARNESS-COMPARE.md`: `return 37 + 675` → `712`, 
 - Compared old asset (`lib/resp/script.bin`, sourceHash `7f079345…`, 607 funcs) via `lib/resp/asset.js` `loadAsset()`: old `Dn` was fn195; new adds `Ka`/`executeCode`/`send` atoms and functions 194/195/198/191; no challenge-timeout/ban logic in either.
 - Cross-checked `libg.so` strings for attribution-message context (`data/libg.so`), `~/brawl-stars-protocol/messages/client/AttributionEventMessage.json`, and `docs/protocol-evidence.json`.
 - No native harness was executed and no live server login was attempted for this report.
+
+---
+
+## 6. Реализация в клиенте (0.5.0–0.5.1, 28.12.2026)
+
+Разделы 1–5 выше описывают состояние до 0.5.0; они оставлены как разбор угроз. Сейчас
+`20108 executeCode` выполняется в `Messaging/challengeWorker.js` — отдельном
+`worker_threads` + `node:vm` контексте:
+
+- **Изоляция.** В контексте нет `require`, `process`, `Buffer`, `module`, `global`,
+  `WebAssembly`, `Atomics`, `SharedArrayBuffer`; `console` — инертный локальный объект.
+  Таймаут `vm` 1000 мс, жёсткое убийство воркера через ~2000 мс, лимиты кучи 48 МБ /
+  young 8 МБ / code range 16 МБ. Каждый вызов — новый воркер, сеть из него недоступна.
+- **Форма `api`.** `this.api = { bindings, libg, libc, send }` (без `bindings.send`);
+  `api.send(str)` кладёт строку в `__outbox`, после возврата каждая строка уходит
+  отдельным `10321 AttributionEventMessage` v9 (9 строк + bool 0). Если код бросил
+  исключение, ответ не отправляется; таймаут тоже не даёт `10321`.
+- **Frida-совместимые глобалы.** `Process` (`arch: 'arm64'`, `pointerSize: 8`,
+  `getModuleByName`, `findModuleByName`, `enumerateModules`), `Module`, `Memory`
+  (`alloc/allocUtf8String/read/write/protect/patchCode/scan`), `NativePointer`,
+  `NativeCallback`, `Interceptor`, `$bindings()`, `$armv8_armv7(a, b)` — всегда
+  выбирается ARM64-ветка `a`, потому что эмулируется образ ARM64 `libg.so`.
+- **`api.libg` / `api.libc`.** `libg` — модуль `libg.so` с базой `0x70000000`,
+  `libc` — `0x74000000`. Числовые ридеры `base.readU8/readU16/readU32/readS32/
+  readU64/readPointer/readUtf8String/readByteArray` читают реальные байты
+  `data/libg.so` (границы `LIBG_SIZE = 0x1570000`, максимум 4096 байт на строку/массив).
+- **`NativeFunction`.** Мини-эмулятор ARM64 leaf-функций по инструкциям из `libg.so`:
+  MOVZ/MOVN/MOVK, ADD/SUB (imm и shifted register), logical shifted register, MADD/MSUB,
+  RET/hints. Например, `libg+0xbc050c` (`mov w0, #0x2774 ; ret`) возвращает `10100`
+  независимо от аргументов; неизвестный адрес — `0`. Строки, указатели и `double`
+  поддерживаются на уровне конвертации типов `int/uint/int64/pointer/void/double/float`.
+- **Эскалация.** Обфусцированные `eval`-челленджи, где код сравнивает результаты
+  `eval(...)`, читает `this.api.libg.base.readU32()` (ELF-магия `0x464c457f`) и вызывает
+  `new NativeFunction(libg.base.add(0xbc050c), 'int', ['int','int'])(...)`, отвечаются
+  корректно. Живые фикстуры и ожидаемые ответы — `tests/fixtures/challenge-20108-escalated.json`
+  (16:34:29 → `63487`, 16:34:32 → `24586`); тест — `tests/challenge-20108.test.js`.
+- **Логи и алерт.** Каждый `20108` пишется в `.runtime/challenge-log.jsonl`
+  (`recv20108`, `execOk`/`execError`/`timeout`, `send10321`). Любой не-арифметический код
+  помечается `suspiciousCode` и выводит `[challenge] NON-ARITHMETIC CODE:` через
+  `Debugger.warn`, но всё равно исполняется в песочнице.
+- **Ограничения.** `data/libg.so` — локальный исследовательский артефакт, в git и релиз не
+  входит; без него ридеры возвращают нули (неизвестный `NativeFunction` → 0). Эмулятор
+  не покрывает ветвления/циклы/вызовы памяти и полный набор инструкций AArch64; для
+  реальных аттестационных проб, хеширующих `libg.so`, ответы всё ещё будут неполными.
+  Юнит-тесты используют синтетическую разреженную заглушку `libg.so` (ELF-магия + две
+  инструкции по `0xbc050c`) через `config.libgPath`; это позволяет CI проходить без
+  локального 22-мегабайтного файла.

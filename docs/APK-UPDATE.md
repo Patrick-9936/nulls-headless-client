@@ -7,7 +7,7 @@ Brawl, откуда берётся каждое поле и как убедит�
 
 | Поле | Источник |
 | --- | --- |
-| `appBinaryVersion` | `versionName` из `aapt2 dump badging base.apk`, формат `X.Y` (например `69.252`) |
+| `appBinaryVersion` | `versionName` из `aapt2 dump badging base.apk`, формат `X.Y` (например `70.877`) |
 | `clientMajor`, `clientMinor`, `clientBuild` | из того же `versionName`: `X` → `clientMajor`, `0` → `clientMinor`, `Y` → `clientBuild` |
 | `major`, `minor`, `build` | версия **контента** из серверного fingerprint (`X.Y.Z`), не версия APK |
 | `fingerprintHash` | `sha` из того же fingerprint, 40 hex-символов |
@@ -52,6 +52,11 @@ config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
 `base.apk`, из которого взят блок лицензии. Блок и размер — пара: чужой размер
 или блок от другой сборки дают отказ сервера.
 
+Текущий блок в поставке 0.5.1 — 696 байт из `nb_70.877_release_27b91f81.apk`
+(head `be722f11`); сервер отвергает прежние блоки 741/698/622 байт с
+`LoginFailed error=8/11`. Блок обновляется не только вручную: см. `tools/update-license.js`
+ниже и раздел «Автообновление лицензии» в `README.md` / `docs/COMMANDS.md`.
+
 ## 3. Инструменты в репозитории
 
 - `tools/extract_update_apk.py` — читает `base.apk` и optional ARM64-сплит,
@@ -73,7 +78,13 @@ config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
   `tools/update-license.sh` — cron-обёртка с логом `.runtime/update-license.log`.
   CLI `login`/`create-account` обновляет блок сам (до входа при устаревшем кэше и после
   `LoginFailed error=8/11` с одним повтором); отключается `autoUpdateLicense: false`,
-  `--no-auto-license` или `NULLS_AUTO_UPDATE_LICENSE=0`. Подробнее — `docs/COMMANDS.md`.
+  `--no-auto-license` или `NULLS_AUTO_UPDATE_LICENSE=0`. Переменные `NULLS_LICENSE_MIRROR`
+  и `NULLS_LICENSE_TIMEOUT_MS` переопределяют зеркало и таймаут. Подробности — `docs/COMMANDS.md`.
+- `data/libg.so` — локальный исследовательский артефакт (ARM64-библиотека из APK): в git
+  и релизный zip/`Nulls.js` он не входит. Для эмуляции `NativeFunction`/чтения памяти в
+  песочнице `20108` положите его в `data/libg.so` рядом с корнем проекта; без файла
+  числовые ридеры возвращают нули. Юнит-тесты используют синтетическую заглушку и от
+  `data/libg.so` не зависят.
 
 ## 4. Порядок обновления
 
@@ -123,9 +134,10 @@ config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
      ID, сверить карту в `PROTOCOL-MAP.md` и `docs/protocol-evidence.json`.
 
 5. Пересобрать бандл, потому что `Nulls.js` хранит копию исходников и
-   `config.json`. В архив и бандл попадают только production-зависимости
-   (`blakejs`, `colors`, `tweetnacl`); devDependencies (`eslint`, `globals`, `prettier`) в
-   релиз не идут, ставить их для сборки не нужно:
+   `config.json`. В архив и бандл попадают только отслеживаемые git файлы и
+   production-зависимости (`blakejs`, `colors`, `tweetnacl`); devDependencies
+   (`eslint`, `globals`, `prettier`) и локальные ignored-артефакты (`data/libg.so`,
+   `*.bak`, дампы) в релиз не идут:
 
    ```sh
    npm run bundle
