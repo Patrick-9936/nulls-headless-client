@@ -1,0 +1,427 @@
+const test = require('node:test'),
+  assert = require('node:assert/strict');
+const P = require('../lib/BattleProtocol'),
+  V = require('../lib/BattleVision'),
+  Session = require('../lib/BattleSession');
+
+class BitWriter {
+  constructor() {
+    this.bytes = [];
+    this.bit = 0;
+  }
+  push(value, width) {
+    for (let i = 0; i < width; i++) {
+      if (this.bit === 0) this.bytes.push(0);
+      if ((value >>> i) & 1) this.bytes[this.bytes.length - 1] |= 1 << this.bit;
+      this.bit = (this.bit + 1) & 7;
+    }
+  }
+  bool(v) {
+    this.push(v ? 1 : 0, 1);
+  }
+  pos(v, n) {
+    this.push(v & ((1 << n) - 1), n);
+  }
+  int(v, n) {
+    this.bool(v >= 0);
+    this.push(v < 0 ? -v : v, n);
+  }
+  vint(v, lenBits) {
+    let len = 1;
+    while (len < 32 && v >>> len) len++;
+    this.push(len - 1, lenBits);
+    this.push(v, len);
+  }
+  oftenZero(v, lenBits) {
+    if (v === 0) this.bool(true);
+    else {
+      this.bool(false);
+      this.vint(v, lenBits);
+    }
+  }
+  finish() {
+    return Buffer.from(this.bytes);
+  }
+}
+
+// Reference encoder mirroring BSA-V70 (MIT) 70.648 gameObjects/character/projectile.
+function encodeCharacter(bw, h, own) {
+  bw.bool(h.skin >= 0);
+  if (h.skin >= 0) bw.vint(h.skin, 4);
+  bw.pos(h.x, 16);
+  bw.pos(h.y, 16);
+  bw.oftenZero(h.z || 0, 4);
+  bw.vint(h.ownerIndex || 0, 3);
+  bw.pos(0, 2);
+  bw.pos(10, 4);
+  bw.bool(false);
+  bw.bool(false);
+  bw.bool(false);
+  bw.oftenZero(0, 3);
+  bw.bool(false);
+  bw.bool(false);
+  if (own) {
+    bw.bool(false);
+    bw.bool(true);
+    bw.bool(false);
+  }
+  bw.pos(h.attackAngle || 0, 9);
+  bw.pos(h.angle || 0, 9);
+  bw.pos(h.state || 0, 3);
+  bw.bool(false);
+  bw.int(h.attackTicks || 0, 6);
+  for (let i = 0; i < 4; i++) bw.bool(false);
+  bw.oftenZero(0, 4);
+  bw.oftenZero(0, 4);
+  for (let i = 0; i < 12; i++) bw.bool(false);
+  bw.oftenZero(0, 3);
+  bw.bool(false);
+  bw.oftenZero(0, 3);
+  bw.vint(h.hp, 5);
+  bw.vint(h.maxHp, 5);
+  if (h.hp <= 0) {
+    bw.int(0, 6);
+    bw.bool(false);
+    bw.int(0, 6);
+  }
+  bw.bool(false);
+  bw.oftenZero(0, 3);
+  bw.oftenZero(0, 3);
+  bw.bool(false);
+  if (h.hp <= 0) bw.bool(false);
+  bw.bool(false);
+  bw.pos(0, 7);
+  bw.bool(false);
+  bw.oftenZero(0, 3);
+  bw.bool(false);
+  if (own) bw.bool(false);
+  for (let i = 0; i < 7; i++) bw.bool(false);
+  bw.pos(0, 2);
+  for (let i = 0; i < 7; i++) bw.bool(false);
+  if (own) bw.bool(false);
+  bw.oftenZero(0, 3);
+  // skill slots: only slot 0 of own hero present
+  for (let i = 0; i < 4; i++) {
+    const present = i === 0 && own;
+    bw.bool(present);
+    if (!present) continue;
+    bw.oftenZero(0, 3);
+    bw.oftenZero(0, 3);
+    bw.bool(false);
+    bw.bool(false);
+    bw.oftenZero(0, 3);
+    bw.bool(false);
+    bw.pos(1000, 12);
+    bw.pos(h.weapon || 0, 10);
+    bw.bool(false);
+    bw.bool(false);
+  }
+  bw.pos(0, 2);
+  bw.bool(false);
+  bw.bool(false);
+  if (h.hp > 0) {
+    bw.bool(false);
+    bw.bool(false);
+  }
+  bw.bool(false);
+  bw.bool(false);
+  bw.pos(0, 16);
+  bw.oftenZero(0, 5);
+  bw.pos(0, 2);
+  bw.bool(false);
+  bw.oftenZero(0, 3);
+}
+
+function encodeProjectile(bw, p) {
+  if (p.fixedXY) {
+    bw.int(p.x, 16);
+    bw.int(p.y, 16);
+  } else {
+    bw.pos(p.x, 16);
+    bw.pos(p.y, 16);
+  }
+  bw.oftenZero(p.z || 0, 4);
+  bw.vint(p.ownerIndex || 0, 3);
+  bw.pos(0, 2);
+  bw.bool(false);
+  bw.bool(false);
+  bw.bool(false);
+  bw.pos(p.state || 0, 3);
+  bw.bool(false);
+  bw.bool(false);
+  bw.pos(p.progress || 0, 10);
+  bw.bool(false);
+  if (!p.hidden) bw.pos(p.angle || 0, 9);
+  bw.bool(!!p.launch);
+  if (p.launch) {
+    if (p.fixedXY) {
+      bw.int(p.startX, 16);
+      bw.int(p.startY, 16);
+    } else {
+      bw.vint(p.startX, 4);
+      bw.vint(p.startY, 4);
+    }
+  }
+  bw.pos(0, 5);
+  bw.bool(false);
+}
+
+function encodeWorld(world) {
+  const bw = new BitWriter();
+  bw.pos(world.ownId, 21);
+  bw.pos(0, 21);
+  bw.bool(false);
+  bw.bool(false);
+  for (let p = 0; p < world.players.length; p++) {
+    const pl = world.players[p];
+    if (p === 0) {
+      bw.pos(pl.superCharge || 0, 12);
+      bw.pos(0, 3);
+      bw.pos(0, 13);
+      bw.bool(false);
+      bw.bool(false);
+      bw.oftenZero(0, 3);
+      bw.bool(false);
+    }
+    bw.pos(pl.heroIndex || 0, 6);
+    bw.bool(false);
+    bw.bool(false);
+    bw.bool(pl.alive);
+    bw.bool(pl.superReady);
+    for (let i = 0; i < 4; i++) bw.bool(false);
+    bw.oftenZero(0, 3);
+    bw.bool(false);
+    bw.bool(false);
+    bw.bool(false);
+    bw.bool(false);
+    bw.int(0, 14);
+    for (let i = 0; i < 4; i++) bw.bool(false);
+    bw.int(0, 5);
+    for (let i = 0; i < 3; i++) bw.bool(false);
+    bw.int(0, 3);
+    bw.int(0, 5);
+    bw.bool(false);
+    bw.bool(false);
+  }
+  bw.pos(0, 13);
+  bw.bool(false);
+  bw.bool(false);
+  bw.pos(0, 3);
+  bw.bool(false);
+  bw.int(-1, 7); // one round winner slot
+  bw.bool(false);
+  bw.int(-1, 5);
+  for (let i = 0; i < 4; i++) bw.bool(false);
+  // empty tile rectangle: 1,0 -> 0,0 with width 17 (5 bits x, 6 bits y)
+  bw.pos(1, 5);
+  bw.pos(0, 6);
+  bw.pos(0, 5);
+  bw.pos(0, 6);
+  for (let i = 0; i < 4; i++) bw.oftenZero(0, 4);
+  bw.oftenZero(0, 3);
+  for (let p = 0; p < 2; p++) {
+    bw.bool(false);
+    bw.bool(false);
+  }
+  const objects = world.objects;
+  bw.vint(objects.length, 4);
+  for (const obj of objects) {
+    bw.int(obj.classIndex, 2);
+    bw.vint(obj.dataRef, 4);
+  }
+  for (const obj of objects) bw.vint(obj.instance, 5);
+  bw.bool(false);
+  for (const obj of objects) {
+    if (obj.classIndex === 0) encodeCharacter(bw, obj.body, obj.own);
+    else encodeProjectile(bw, obj.body);
+  }
+  bw.bool(false);
+  return bw.finish();
+}
+
+function visionPayload(tick, body) {
+  const bw = [];
+  const s = require('../DataStream/ByteStream');
+  const p = new s();
+  [tick, -1, 0, 0, 0, 0].forEach((n) => p.writeVInt(n));
+  p.writeBoolean(false);
+  p.writeBoolean(false);
+  p.writeBoolean(false);
+  p.writeInt(body.length);
+  const head = p.getBytes();
+  return Buffer.concat([head, body]);
+}
+
+const sampleWorld = () => ({
+  ownId: 1000000,
+  players: [
+    { superCharge: 1234, heroIndex: 0, alive: true, superReady: false },
+    { superCharge: 0, heroIndex: 5, alive: true, superReady: false },
+  ],
+  objects: [
+    {
+      classIndex: 0,
+      dataRef: 0,
+      instance: 0,
+      own: true,
+      body: {
+        skin: -1,
+        x: 1500,
+        y: 4500,
+        ownerIndex: 0,
+        attackAngle: 90,
+        angle: 90,
+        state: 1,
+        attackTicks: 12,
+        hp: 3900,
+        maxHp: 3900,
+        weapon: 7,
+      },
+    },
+    {
+      classIndex: 1,
+      dataRef: 15,
+      instance: 2,
+      body: { x: 1600, y: 4400, ownerIndex: 0, state: 0, progress: 250, angle: 180, launch: true, startX: 1500, startY: 4500 },
+    },
+  ],
+});
+
+test('ClientInput golden hex matches the v70 bit layout for every action type', () => {
+  assert.equal(P.input(1).toString('hex'), '010000004000000000000000');
+  const base = { index: 1, x: 100, y: -50, extra: 3 };
+  const golden = {
+    move: [10, 5, 7, [{ ...base, type: 2, moveAngle: 90, stick: 1000 }]],
+    attack: [10, 5, 7, [{ ...base, type: 0 }]],
+    attackAuto: [10, 5, 7, [{ ...base, type: 0, autoAttack: true, autoAttackTarget: 1000002 }]],
+    super: [10, 5, 7, [{ ...base, type: 1, skillInstanceId: 512 }]],
+    gadget: [10, 5, 7, [{ ...base, type: 8 }]],
+    emote: [10, 5, 7, [{ ...base, type: 9, emoteIndex: 19 }]],
+    hypercharge: [10, 5, 7, [{ ...base, type: 17 }]],
+    spray: [10, 5, 7, [{ ...base, type: 15, sprayId: 7, sprayId2: 9 }]],
+    stop: [10, 5, 7, [{ index: 2, type: 3, x: 0, y: 0 }]],
+  };
+  const hex = {
+    move: '0a800100c0010000000000080100910c40067000002de8070000',
+    attack: '0a800100c0010000000000080100900c40067000000100',
+    attackAuto: '0a800100c0010000000000080100900c400670002005800000',
+    super: '0a800100c0010000000000080180900c400670008000060000',
+    gadget: '0a800100c0010000000000080100940c40067000800000',
+    emote: '0a800100c0010000000000080180940c4006700080190000',
+    hypercharge: '0a800100c0010000000000080180980c40067000800000',
+    spray: '0a800100c0010000000000080180970c40067000800309020000',
+    stop: '0a800100c0010000000000080280110010001000800000',
+  };
+  for (const [name, args] of Object.entries(golden)) {
+    assert.equal(P.input(...args).toString('hex'), hex[name], name);
+  }
+});
+
+test('BitReader and BitWriter round-trip all primitive widths', () => {
+  const bw = new BitWriter();
+  bw.pos(0x1f, 5);
+  bw.pos(0x3f, 6);
+  bw.pos(0x7fffffff & 0x1fffff, 21);
+  bw.int(-12345, 15);
+  bw.int(32767, 15);
+  bw.int(-1, 5);
+  bw.vint(1000, 4);
+  bw.oftenZero(0, 3);
+  bw.oftenZero(77, 3);
+  const br = new V.BitReader(bw.finish());
+  assert.equal(br.positiveInt(5), 31);
+  assert.equal(br.positiveInt(6), 63);
+  assert.equal(br.positiveInt(21), 0x1fffff);
+  assert.equal(br.intValue(15), -12345);
+  assert.equal(br.intValue(15), 32767);
+  assert.equal(br.intValue(5), -1);
+  assert.equal(br.positiveVInt(4), 1000);
+  assert.equal(br.oftenZero(3), 0);
+  assert.equal(br.oftenZero(3), 77);
+  assert.throws(() => new V.BitReader(Buffer.alloc(0)).bit(), /truncated/);
+});
+
+test('VisionUpdate golden frame decodes into world state and movement/damage events', () => {
+  const meta = { tick: 7, width: 17, playerCount: 2, rounds: 1, variation: 0 };
+  const body = encodeWorld(sampleWorld());
+  const payload = visionPayload(7, body);
+  const update = P.vision(payload);
+  assert.equal(update.tick, 7);
+  assert.equal(update.baseFrame, -1);
+  assert.equal(update.bytes, body.length);
+  const world = V.decode(update.data, meta);
+  assert.equal(world.decoded, true);
+  assert.equal(world.ownId, 1000000);
+  assert.equal(world.own.id, 1000000);
+  assert.equal(world.own.x, 1500);
+  assert.equal(world.own.y, 4500);
+  assert.equal(world.own.hp, 3900);
+  assert.equal(world.own.maxHp, 3900);
+  assert.equal(world.own.alive, true);
+  assert.equal(world.own.ownerIndex, 0);
+  assert.equal(world.entities.length, 2);
+  const proj = world.entities.find((e) => e.kind === 'projectile');
+  assert.equal(proj.x, 1600);
+  assert.equal(proj.y, 4400);
+  assert.equal(proj.ownerIndex, 0);
+  assert.equal(proj.progress, 250);
+  assert.equal(proj.angle, 180);
+  assert.equal(proj.launch, true);
+  assert.equal(proj.startX, 1500);
+  // Golden body hex for the reference encoder above.
+  assert.equal(body.toString('hex'), VISION_GOLDEN_HEX);
+  // Movement + damage events against a previous frame.
+  const next = sampleWorld();
+  next.objects[0].body.x = 1620;
+  next.objects[0].body.y = 4460;
+  next.objects[0].body.hp = 3500;
+  const world2 = V.decode(encodeWorld(next), { ...meta, tick: 8, previous: world });
+  const types = world2.events.map((e) => e.type);
+  assert.ok(types.includes('move'));
+  assert.ok(types.includes('damage'));
+  const dmg = world2.events.find((e) => e.type === 'damage');
+  assert.equal(dmg.amount, 400);
+  assert.equal(dmg.hp, 3500);
+});
+
+const VISION_GOLDEN_HEX =
+  '40420f0000204d000004108400000488808220040020400400004080000100c0873060f34010ee02ca888022d2a22532300074f1fce279031000004fe87300000000884006301101007dd0aadc65ca0800';
+
+test('UdpCipher seals and opens the v70 UDP inner frame', () => {
+  const key = Buffer.alloc(32, 1),
+    inA = Buffer.alloc(24, 2),
+    outA = Buffer.alloc(24, 3);
+  const a = new P.UdpCipher(Buffer.concat([key, inA, outA]));
+  const b = new P.UdpCipher(Buffer.concat([key, outA, inA]));
+  const session = Buffer.from('00010203040506070809', 'hex');
+  const inner = P.frame(session, 10555, Buffer.from([1, 2, 3, 4])).subarray(10);
+  const sealed = a.seal(inner);
+  assert.notDeepEqual(sealed, inner);
+  assert.deepEqual(Buffer.from(b.open(sealed)), inner);
+  const tampered = Buffer.from(sealed);
+  tampered[tampered.length - 1] ^= 1;
+  assert.equal(b.open(tampered), null);
+});
+
+test('BattleSession helpers queue v70 inputs and clear them on handledInput ack', () => {
+  const session = new Session({ host: '127.0.0.1', port: 1, session: Buffer.alloc(10) });
+  session.lastWorld = { own: { x: 1000, y: 1000 } };
+  const move = session.move(1300, 1400);
+  const attack = session.attack(1000, 0);
+  const emote = session.emote(7);
+  const gadget = session.gadget(1, 2);
+  const hyper = session.hypercharge();
+  const spray = session.spray(3, 4);
+  assert.deepEqual([move, attack, emote, gadget, hyper, spray], [1, 2, 3, 4, 5, 6]);
+  assert.equal(session.queue.length, 6);
+  assert.equal(session.queue[0].type, 2);
+  assert.equal(session.queue[0].moveAngle, 53); // atan2(400,300) = 53 deg
+  assert.equal(session.queue[1].type, 0);
+  assert.equal(session.queue[2].emoteIndex, 7);
+  assert.equal(session.queue[3].type, 8);
+  assert.equal(session.queue[4].type, 17);
+  assert.equal(session.queue[5].type, 15);
+  session.queue = session.queue.filter((i) => i.index > 3);
+  assert.equal(session.queue.length, 3);
+  session.close();
+});

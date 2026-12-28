@@ -22,7 +22,12 @@ test('native input bit widths and frame counters preserve the recovered little-e
   assert.deepEqual(P.packet(nonce, P.frame(nonce, 10555, body)), { type: 10555, payload: body });
   assert.throws(() => P.packet(Buffer.alloc(10), P.frame(nonce, 10555, body)), /session/);
   assert.throws(() => P.packet(nonce, P.frame(nonce, 10555, body).subarray(0, 22)), /length/);
-  assert.deepEqual(P.vision(vision()), { tick: 15, inputAck: 3, bytes: 1 });
+  const upd = P.vision(vision());
+  assert.equal(upd.tick, 15);
+  assert.equal(upd.baseFrame, 3);
+  assert.equal(upd.inputAck, 0);
+  assert.equal(upd.bytes, 1);
+  assert.equal(upd.data.toString('hex'), '00');
   assert.throws(() => P.vision(vision().subarray(0, 8)));
 });
 test('battle connection rejects truncated fields, invalid ports and unsupported encryption', () => {
@@ -37,7 +42,11 @@ test('battle connection rejects truncated fields, invalid ports and unsupported 
   };
   assert.deepEqual(P.connection(encoded()), { host: '192.0.2.1', port: 27751, session: nonce });
   assert.throws(() => P.connection(encoded(0)), /fields/);
-  assert.throws(() => P.connection(encoded(27751, Buffer.alloc(16))), /Encrypted/);
+  assert.throws(() => P.connection(encoded(27751, Buffer.alloc(16))), /key length/);
+  const key = Buffer.alloc(80, 7);
+  const withKey = P.connection(encoded(27751, key));
+  assert.equal(withKey.key.length, 80);
+  assert.deepEqual([...withKey.key], [...key]);
   assert.throws(() => P.connection(encoded().subarray(0, 20)));
 });
 test('SOCKS5 UDP framing rejects fragmented and unrelated datagrams', () => {

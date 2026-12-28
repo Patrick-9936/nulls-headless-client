@@ -19,3 +19,85 @@ node tools/candidates.js stop
 При отсутствии кадров 10 секунд UDP-сессия закрывается и проверяется новое подключение. UDP закрывается также при завершении боя, отключении аккаунта и остановке процесса. Повреждённые пакеты, чужие идентификаторы сессии и фрагментированные SOCKS5-датаграммы отклоняются. Шифрованные параметры UDP из другой версии протокола явно отклоняются; текущие проверенные подключения передавали пустые параметры шифрования.
 
 Формат игры восстановлен из предоставленной native-библиотеки, функции 0xf84db0, 0xae8538, 0xae88a0, 0xf28534, 0xf499a4 и 0xf4b4b4. Сокеты используют [Node.js dgram](https://nodejs.org/api/dgram.html), прокси — [SOCKS5 UDP по RFC 1928](https://www.rfc-editor.org/rfc/rfc1928#section-7). Токены аккаунта и идентификаторы UDP-сессий в архив не включены.
+
+## 0.4.7 — VisionUpdate, ClientInput v70 и play
+
+### Заголовок 24109 v70
+
+Проверено по libg v70.877 (`0x106cf10`, `0x106ce20`) и живым кадрам 28.12.2026:
+
+`tick VInt, baseFrame VInt (-1 = полный кадр), handledInputs VInt, ? VInt, viewers VInt, hash VInt,`
+`3 бита флагов (flag1, isFragment [+VInt descriptor], flag3 [+2 VInt]), byte-array (int32 BE length + payload)`.
+
+Поле `inputAck` в `BattleSession.status()` теперь берётся из `handledInputs` (третий VInt), а не из `baseFrame`.
+Живой 24112 на Nulls v70.877 приходит с пустым ключом (`ffffffff`); 80-байтный ключ поддержан
+`BattleProtocol.UdpCipher` (XSalsa20-Poly1305, совместим с laserjs UdpCipher: 4-байтный LE tag + secretbox
+без 12 ведущих нулей; nonce = base XOR tag по кругу) и проверен round-trip тестом.
+
+### Декодер состояния
+
+`lib/BattleVision.js` — побитовый LSB-first декодер (BitReader + world state):
+- заголовок, блоки игроков (superCharge/overcharge/hero/alive/pin), блок режима, прямоугольник карты,
+  kill feed, список объектов (data reference класс+инстанс) и тела `Character`/`Projectile`;
+- результат: `{decoded, ownId, own, players, map, killFeed, entities, events, bitsUsed, bitsTotal}`;
+- `Character`: `id`, `instance`, `dataRef`, `x/y/z`, `ownerIndex`, `team`, `playerIndex`, `attackAngle`,
+  `angle`, `state`, `hp`, `maxHp`, `alive`, `skills`;
+- `Projectile`: `x/y/z`, `ownerIndex`, `state`, `progress`, `angle`, `launch`, `startX/startY`;
+- `events` при передаче `meta.previous`: `spawn`, `move`, `damage`, `heal`, `death`, `revive`, `despawn`.
+- `BattleProtocol.decodeVisionData/decodeWorld/decodeVision` экспортируют декодер (его подхватывает `lib/VisionState.js`).
+
+Формат сверен с открытым эталонным энкодером BSA-V70 (MIT, v70.648, `Logic::gameObjects/character/projectile`)
+и закрыт golden-векторами `tests/battle-codec.test.js`. Ограничение: живой сервер Nulls 70.877 пишет полную
+схему v70.877 (дополнительные ветки блока игроков/режима/карты, которых нет в упрощённом BSA-энкодере);
+на живых кадрах 28.12.2026 BSA-декодер не находит собственного персонажа (`worldDecoded:false`) —
+полный декодер веток libg 70.877 (`sub_fdcab4/fde688/fdcd08/fdf1bc`, `Character::decode 0xfa59e0`) остаётся
+следующим шагом. Живые кадры 3 сессий сохранены в `$TMPDIR/vision-frames*.bin` (вне репозитория).
+
+### ClientInput (10555) v70 — поля и типы
+
+Заголовок: `tick[14], ack+1[14], 0[10], sequence[13], 0[10]×4, count[5]`.
+Каждый input (проверено по libg `0x106ae0c` encode / `0x106b024` decode и `BSA-V70/Message/Receive/Battle/ClientInput.cpp`):
+
+| Поле | Биты | Примечание |
+|---|---|---|
+| index | 15 | монотонный, сервер игнорирует `index <= handledInput` |
+| type | 5 | `ClientInputType` |
+| x, y | signed15 | знак(1: +) + модуль 15; для атаки — вектор прицела, для движения — целевые координаты |
+| extra | signed15 | третий signed15 (по умолчанию 0) |
+| flag1, autoAttack, flag3 | 1×3 | autoAttack = второй бит |
+| type 0/1/18 | bool + 10 | есть ли skill instance id (10 бит) |
+| type 2 | 9 + 10 | `moveAngle` (0..511), `stick` (0..1023; 0 = стоп) |
+| type 9 | 5 | `emoteIndex` (пин, было 3 бита в старом коде — исправлено на 5) |
+| type 15 | 9 + 9 | spray id1, id2 |
+| type 11/21 | VInt3 | positiveVIntMax255 |
+| type 16 | 9 + 3 | |
+| type 23 | 3 | |
+| autoAttack tail | bool [+14] | флаг цели и 14-битный instance id цели |
+| tail | signed15 | завершающее поле (0) |
+
+Типы: 0 Attack, 1 Ulti (super), 2 Movement, 3 StopMovement, 4 EndBattle, 5/6 UltiEnable/Disable,
+7 CarryableAim, 8 Accessory (гаджет), 9 Emote, 10 ControlledProjectileStopWithStick,
+11 ToggleEditing, 12 LeaveFromBattle, 13 StopHoldSkill, 14 StartHoldSkill, 15 Spray,
+16, 17 Overcharge (гиперзаряд), 18, 21, 23. (genebrawl-public `ClientInputType` + libg v70 switch).
+
+Хелперы `BattleSession`: `move(x,y,{angle,stick})`, `moveBy(dx,dy)`, `stop()`, `attack(dx,dy,{autoAttack,autoAttackTarget})`,
+`attackAngle(deg)`, `super(dx,dy)`, `superAngle(deg)`, `gadget(dx,dy)`, `emote(pin)`, `spray(id,id2)`,
+`hypercharge()/overcharge()`, `startSuperAim()/stopSuperAim()`, `rpc(dx,dy)`. Очередь неподтверждённых
+инпутов переотправляется каждые 50 мс и очищается по `handledInputs` из 24109.
+
+### CLI play и контроллер
+
+`lib/BattleController.js` — на каждом vision-кадре идёт к waypoint (или к ближайшему врагу), целится и
+атакует ближайшего живого врага, при готовой ульте жмёт super; опционально gadget/emote/hypercharge/spray.
+`--blind` включает детерминированный обход, если мир не декодируется (проверка приёма вводов сервером).
+
+```sh
+node Program.js play --account accounts/bot.json --seconds 15 [--code ROOM] [--matchmake] \
+  [--waypoint 2500,4500] [--emote 3 --gadget --hypercharge --spray 0] [--blind] [--json]
+```
+
+Живая проверка 28.12.2026 (4 сессии по 5–8 с): вход, создание комнаты type=1, 6 ботов, ready → 20559 +
+24112, UDP-сессия active (135–276 кадров, tick растёт, 0 invalid), 24112 без ключа; на 5-й сессии
+исправлена привязка контроллера к свежей bаttle-сессии после login-24112. Координаты персонажа в
+живых кадрах 70.877 не подтверждены из-за неполного декодера полной схемы (см. выше). Golden-тесты:
+`NODE_OPTIONS=--max-old-space-size=384 node --test tests/battle-codec.test.js`.
