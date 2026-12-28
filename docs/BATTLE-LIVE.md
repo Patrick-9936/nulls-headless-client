@@ -193,3 +193,109 @@ HP 7800/7800 у своего, 7000/7000, 11400/11400 и т.д.; события `
   отклонена на логине (`login rejected silently`, IP/integrity gate), поэтому
   свежий spectator-прогон в этом проходе не получен; старые Brawl TV дампы
   (`flag1=true`) остаются не декодированными по object-list (см. выше).
+
+## Полные битовые тела v70.877 (29.12.2026, дампы libg + APK csv_logic)
+
+Источники: memory-дампы `libg.so` (`/storage/emulated/0/PADumper/daniillnull.nulls.brawlstars/78cca5f000-78cdfc5000-libg*.so`,
+база `0x78cca5f000`, смещение файла = vaddr, указатели уже relocated) и `assets/csv_logic/*.csv` из APK 70.877
+(`/data/data/com.termux/files/home/nh-work/base.apk`). Из CSV собраны компактные таблицы
+`data/vision-tables.json.gz` (482 персонажа, 156 предметов, 908 area, 827 снарядов, поля skills:
+`MaxCharge`, `SkillChangeType`, `AttackPattern`, `ChargedShotCount`, `WeaponSkill/UltimateSkill` и
+`OverchargedVersion` → `ows`) и `data/maps-grids.json.gz` (1076 карт из `maps.csv` + флаги `tiles.csv`).
+
+### Что подтверждено по libg (адреса vaddr)
+
+- Таблица методов `BitReader` (`vtable 0x1441708`): слот `0x1d0` bool; `0x1d8..0x2a8` — фиксированные
+  uint 1..27 бит; `0x2b0/0x2b8/0x2c0` — `positiveVInt(3/4/5)`; `0x2c8/0x2d0/0x2d8` — `oftenZero(3/4/5)`;
+  `0x2e0..0x358` — `intValue(1..16)`; `0x360` = `intValue(6)`, `0x368` = uint6.
+- Базовый объект `fdbaec` (не-персонажи): `x/y` uint16 (или int16 при `def+0x28c` `IgnoreLevelBorder` у
+  снаряда, или `tile*300` с 6/7 битами при `kind==3` и `AlignToTiles` у item, `def+0x114 != 0`);
+  `z oftenZero(4)`, `ownerIndex positiveVInt(3)` (`player=low4, team>>4`), `dimension pi2`,
+  `fade pi4` (кроме kind=1 projectile), `1026acc` вложения, `0x2f` скиллы.
+- **Item `feb878`**: `def.Type` (`items_logic.csv Type` → enum через строковый парсер `0xf5300c`, 78 значений):
+  `5/0x18/maskA{7,8,11,13,58,63}` — `pi14,pi14` (+`pi14` для 0x18); maskB
+  `{6,12,14,25,33,41,59,62}` — `pi6*50 x2`; `0x10..0x17/0x1e/0x31` — bool + `pi2,pi6`;
+  `0x36` bool→`pi3,pi8`; `0x23` bool; `0x1b pi3`; `0x1d pi2+bool`; `0x20 bool+pi6*50`;
+  `0x22 iv7`; `0x25 iv10 + bool(pi2,pi6)`; `0x28 bool`; `0x2a bool + pi10`; `0x30 pi7`;
+  `0x46 pi10+pi2`; `0x40 pi5+pi4`; `0x48 6×pi4-1`; `0x3c pi6`; `0x41 pi2+pi7+pi7+pi2+bool`;
+  `0x3d pi3`; `0x43 pi4`; `0x2e/0x2f bool+pi7`; `0x35 bool+pi3+pi10`; хвост `bool` при
+  `DisappearingTime>0` (`def+0x110`, `f53c0c`). Заголовок item: `0x114=AlignToTiles`,
+  `0x68=Type`, `0x110=DisappearingTime` (loader `0xf522b4`).
+- **AreaEffect `f9a6c4`**: `Type` (`area_effects_logic.csv`) enum (`0x150`): `8=DelayedDamage` → bool `0x43`;
+  всегда `b0=pi10` (0x44); `(Type&~1)==4` (BulletExplosion/HealAndDamage) → `b4=pi7` (0x45);
+  `bool 0x46` → `pi27` (0x2a8) `b8`; `bc/c0=oftenZero(4)` (0x48/0x49); `(Type&~2)==1` → bool+`pi9` (0x4a/4b);
+  `BooleanAttributes TriangleShape/RectangleShape` (`0x25b/0x25c`) → `1103864` (`pi3` → режим 1/2:
+  `2`: `pi9,pi13,pi13`; `1`: 6×`iv15`) ; `pi5` (0x4d); `d0,d1` bool (0x4e/4f). `PlaybackType`/`RotationType`
+  (`+0x1c0/+0x1c4`) в v70 CSV отсутствуют (0 в загрузчике).
+- **Projectile `fefb84`**: `a8=pi3` (0x1da); bool `0x1db` → `pi12/pi14` (0x230/0x240, зависит от `mapWidth>21`);
+  `SpecialVisualState` (`def+0x254`) в v70 CSV отсутствует; `SpecialTrailEffect2` (`+0xc0` непустая строка) →
+  `pi2` (0x1de); `0x1df bool`; `TargetedToSourceEffect` (`+0xe8`) → bool + `positiveVInt(4)` (0x1e0/1e1);
+  `PreExplosionTimeMs` (`+0x128 !=0`) → два `positiveVInt(4)` (0x1e5); `b1f8=pi10` (0x1e6); bool `0x1e7` →
+  два `pi10` (0x1e8/1e9); `Rendering!=DoNotRotateClip` (`+0x114 != 3`) → `pi9` (0x1ea); bool `0x1eb` →
+  `IgnoreLevelBorder` (`+0x28c`) ? два `iv16` (0x1ec) : два `positiveVInt(4)`; `pi5` (0x1ed); bool `0x1f9` →
+  `pi6` количество вложенных компонентов `01020d94` (`oz4 id`, `pi9`, bool→`pi6`, bool→`pi5-1`,
+  bool→`pv4`, bool, bool→`pi10`, bool→`pi10`, bool→`pi10`).
+- **Character `fa59e0`** (`fdbaf8` база + хвост): после `hp/maxHp` (`0x80/0x81`, `positiveVInt(5)`) разобраны
+  hero-ветки: `0x84` (+`0x85 pi9`), `fa10f0` (`0x86 oz3`, `0x88 oz3`, `0x89 bool`), `fa1284` (`0x8b` +
+  `pi14×2`, `0x8e`, `0x8f pi7`), `fa1414` (`0x92` + `0x93 oz4×2 + 0x94 pv4`, `0x95 oz3`, `0x96` →
+  6 флагов), статус-блок `0x9d..0xa0`, свой блок `0xa1/0xa2`, WeaponSkill (`0xa3 iv2` при
+  `ChargedShotCount>0`, `0xa4` при `AttackPattern==13 || UniqueProperty==0x4c`, `0xa5/0xa6` при
+  `AttackPattern in {15,17,26} || UseHoldAim`), `ShouldEncodePetStatus/0x331`, `PowerLevelsType`/`0xa8..0xab`,
+  `0xac` (+`0xad/0xae`), `0xaf..0xb2`, `0xb3/0xb4` (Ultimate projectile `UniqueProperty==5`), `0xb5/0xb6`
+  (P=19), `0xb7` (state), список скилл-состояний игрока `0x1bc/0x1bd` (2 скилла, тип 4 определяет
+  `feb6cc` и подбирается по границе тела), MegaBoss/Pet, `0xc9` (IS_WEAPON_THROWER=9), UniqueProperty
+  ветки (`0xcb,0xce/0xcf/0xd0,0xd1,0xd2/0xd3,0xd4,0xd5`), `0xd6/0xd7/0xdb/0xdc`, `0xdd/0xde`, `0xdf`,
+  `0xe2/0xe5/0xe3/0xe4`, `0xe6` (+pi9), `0xe9..0xf5`, `0xf7`, список баффов `1007ad8` (count oz3 escape
+  0xff → pv5+0xff; 1-й элемент `iv15,bool,oz3ese,bool,opt pi7*3`; далее `0xff/0x100/0xf9/0xfa/0xfe/0xfb/0xfc`),
+  4 слота скилл-состояний (`0x101` + `ffca34`: `cooldown/ maxCooldown/timer oz3*50`, bool, `pi12` при
+  `MaxCharge>0`, `pi9` при `SkillChangeType!=0`, `0x1f6` для P∈{0x4b,0x5c,0x5e}, `0x1f7/0x1f8`), `0x102..0x104`,
+  `0x10c/0x10d`, `0x112/0x113`, `0x114`, `0x115 pi16`, `0x116 oz5`, `0x117 pi2`, `0x118 bool`, `0x91 oz3`.
+  `0x240910=10` (dump) ⇒ хвост `0x119..0x11b` для `<8` не читается.
+  Слот 3 списка `+0xd8` — `OverchargedVersion` оружейного скилла (`fa2ec8`+`010c7ad0`), `MaxCharge>0`
+  читает `pi12` (`ff.1f4`).
+
+### Реализация и проверка (офлайн)
+
+`lib/BattleVision.js`: добавлены `decodeBaseNonChar`, `decodeItemBody`, `decodeAreaBody`,
+`decodeProjectileBody`, `decodeBuffList`, `decodeSkillState`, `decodeCharacterTailV2`, `tryDecodeChar`,
+`decodeNonCharChain`, `findNonCharChain`, загрузка таблиц `data/vision-tables.json.gz` и
+`data/maps-grids.json.gz`; `mapMeta(mapId)` теперь также ищет карту по `data/maps.json` → `maps-grids`
+(`meta.mapId` / `meta.mapName`). Границы тел: старты персонажей сканируются как раньше, старт
+не-персонажей ищется цепочкой `decodeNonCharChain` с проверкой координат по карте и нулевого padding
+в конце кадра; затем каждое тело персонажа декодируется с подбором `skillTypes` (00/01/10/11) и
+статус-блока по точному совпадению конца тела со следующей границей.
+
+Результат на фикстурах:
+- `tests/fixtures/vision-v70-frames.bin`: `fullCharacterBodies=4` из 6 (ShotgunGirl, Speedy, Sniper,
+  Painter; WeaponThrower и Samurai — fallback hp-скан), `own.bodyDecoded=true`, `hp/maxHp=7800/7800`,
+  `ammo=4`, `skills=[ShotgunGirlWeapon chargeMs=3000, ShotgunGirlUlti, ShotgunGirlOverchargedWeapon
+  chargeMs=1000]`, `buffs.entries=[]`, `status.s9d..sa0=false`, `tail.f248=800`, `tail.f2d0=0`;
+  4 item-тела `bodyDecoded=true`: SpringBoardUpLeft `type=20 grid x=5100 y=8100`, SpringBoardDownRight
+  `type=23 grid x=1200 y=1800`, OrbSpawner `type=5 x=3150 y=4950 a8=260 ac=40`, Point `type=3
+  x=3509 y=5309`; цепочка `2462..2658` (6 padding-бит до `2664`).
+- `tests/fixtures/vision-v70-gemgrab-alt.bin`: `fullCharacterBodies=4` (BlackHole, Puppeteer, Sandstorm,
+  Digger; ShotgunGirl и MagicalGirl — fallback, у MagicalGirl ненулевой базовый скилл-лист), 2 item-тела
+  `OrbSpawner`/`Point` `bodyDecoded=true`; с `meta.mapId=7`/`mapName=Gemgrab_1` карта декодируется по
+  сетке (`gridAvailable=true`, `tileFlagCount=155`). Для GemGrab36 `map-343.json` по-прежнему
+  используется по умолчанию.
+- Тесты: добавлены 4 golden-теста в `tests/battle-codec.test.js` (полный хвост своего персонажа,
+  item-тела, карты вне GemGrab36 по `mapId`, синтетические area/projectile тела); всего
+  `tests/battle-codec.test.js + tests/battle.test.js` — 19/19 pass.
+
+### Живая проверка 29.12.2026
+
+Две короткие попытки с `accounts/live-050.json` (`battle-capture --mode room --listen 5` и
+`play --seconds 6`): логин проходит (`[play] online TestBot`), но после ответа на новый
+неарифметический `20108` сервер не присылает `24124` за 8 с (`Нет подтверждения сервера за 8 секунд`);
+новых UDP-кадров получить не удалось (вероятно, серверная ротация/rate-limit после прошлых попыток).
+Проверка выполнена на сохранённых живых фикстурах.
+
+### Остаточные пробелы
+
+- WeaponThrower, Samurai, MagicalGirl (ненулевой базовый skill-entry `0x2f`/`01021164`/`01020d94`) и
+  часть ботов декодируются fallback-сканом hp без полного хвоста (границы тел при этом всё равно
+  находятся цепочкой item-тел). Для MagicalGirl нужен разбор вложенного body скилла класса `type=20`.
+- Brawl TV/spectator (10 игроков, `flag1=true`, rect 25×32) в этом проходе не менялся — им занимается
+  ветка `VisionSpectator.js`; карты 25×32 в `maps.csv` 70.877 отсутствуют (есть 33×21, 60×60, 39×27).
+- `PlaybackType/RotationType` в area CSV отсутствуют; вложенные списки `fefb84` (0x1f9) проверены
+  синтетически, живых кадров с projectile/area объектами в фикстурах нет.

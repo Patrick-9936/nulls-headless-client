@@ -587,3 +587,119 @@ test('v70 non-character base reader parses projectile position/owner and charact
     assert.equal(typeof c.overcharge, 'number');
   }
 });
+
+test('v70 full character tail exposes own skills, ammo, status and skill state bodies', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
+  const len = raw.readUInt32BE(0);
+  const update = P.vision(raw.subarray(4, 4 + len));
+  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  assert.equal(w.own.bodyDecoded, true);
+  assert.equal(w.own.hp, 7800);
+  assert.equal(w.own.maxHp, 7800);
+  assert.equal(w.own.ammo, 4);
+  assert.equal(w.own.status.s9e, false);
+  assert.equal(w.own.tail.bodyDecoded, true);
+  assert.equal(w.own.skills.length, 3);
+  assert.equal(w.own.skills[0].name, 'ShotgunGirlWeapon');
+  assert.equal(w.own.skills[0].chargeMs, 3000);
+  assert.equal(w.own.skills[2].name, 'ShotgunGirlOverchargedWeapon');
+  assert.equal(w.own.skills[2].chargeMs, 1000);
+  assert.ok(w.own.buffs && Array.isArray(w.own.buffs.entries));
+  assert.ok(w.fullCharacterBodies >= 4);
+  const sniper = w.characters.find((c) => c.dataRef === 15);
+  assert.equal(sniper.fullBody, true);
+  assert.equal(sniper.hp, 5600);
+  assert.equal(sniper.skills[0].chargeMs, 3000);
+  assert.equal(sniper.skills[1].name, 'SniperUlti');
+});
+
+test('v70 non-character item bodies are fully decoded (type, grid coords, branch fields)', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
+  const len = raw.readUInt32BE(0);
+  const update = P.vision(raw.subarray(4, 4 + len));
+  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  assert.equal(w.items.length, 4);
+  assert.ok(w.items.every((i) => i.bodyDecoded === true && i.baseDecoded === true));
+  const byName = new Map(w.items.map((i) => [i.itemName, i]));
+  const up = byName.get('SpringBoardUpLeft');
+  assert.equal(up.itemType, 20);
+  assert.equal(up.grid, true);
+  assert.equal(up.x, 5100);
+  assert.equal(up.y, 8100);
+  assert.equal(up.body.hasC3, false);
+  const down = byName.get('SpringBoardDownRight');
+  assert.equal(down.itemType, 23);
+  assert.equal(down.grid, true);
+  assert.equal(down.x, 1200);
+  assert.equal(down.y, 1800);
+  const orb = byName.get('OrbSpawner');
+  assert.equal(orb.itemType, 5);
+  assert.equal(orb.grid, false);
+  assert.equal(orb.x, 3150);
+  assert.equal(orb.y, 4950);
+  assert.equal(orb.body.a8, 260);
+  assert.equal(orb.body.ac, 40);
+  const point = byName.get('Point');
+  assert.equal(point.itemType, 3);
+  assert.equal(point.x, 3509);
+  assert.equal(point.y, 5309);
+  assert.equal(w.nonCharChainEnd - w.bitsTotal, -6);
+});
+
+test('v70 map tables decode tile grids for maps beyond GemGrab36 via mapId/mapName', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-gemgrab-alt.bin'));
+  const len = raw.readUInt32BE(0);
+  const update = P.vision(raw.subarray(4, 4 + len));
+  assert.ok(V.mapGridByName('Gemgrab_36'));
+  assert.ok(V.mapGridByName('Gemgrab_1'));
+  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true, mapId: 7 });
+  assert.equal(w.map.gridAvailable, true);
+  assert.equal(w.map.tileFlagsUnknown, false);
+  assert.equal(w.map.tileFlagCount, 155);
+  assert.equal(w.map.rect.length, 4);
+  assert.equal(w.characters[0].dataRef, 0);
+  assert.equal(w.items.every((i) => i.bodyDecoded), true);
+});
+
+test('v70 area-effect and projectile body decoders parse full bit fields', () => {
+  const bw = new BitWriter();
+  // area base: x,y,z,owner,dim,fade,attachments,skills
+  bw.pos(1000, 16); bw.pos(2000, 16); bw.oftenZero(0, 4); bw.vint(0, 3); bw.pos(0, 2); bw.pos(10, 4);
+  bw.bool(false); bw.bool(false); bw.bool(false);
+  // body: b0 pi10, b4 pi7 (type=5 -> (type&~1)==4), bool f46, bc oz4, c0 oz4, tag4d pi5, d0, d1
+  bw.pos(321, 10); bw.pos(77, 7); bw.bool(false); bw.oftenZero(0, 4); bw.oftenZero(0, 4);
+  bw.pos(5, 5); bw.bool(true); bw.bool(false);
+  const area = V.decodeAreaBody(new V.BitReader(bw.finish(), 0), { name: 'TestArea', type: 5 }, { width: 21 });
+  assert.equal(area.bodyDecoded, true);
+  assert.equal(area.kind, 2);
+  assert.equal(area.x, 1000);
+  assert.equal(area.y, 2000);
+  assert.equal(area.b0, 321);
+  assert.equal(area.b4, 77);
+  assert.equal(area.d0, true);
+  assert.equal(area.d1, false);
+
+  const pw = new BitWriter();
+  // projectile base (kind=1, fade skipped)
+  pw.pos(1500, 16); pw.pos(2500, 16); pw.oftenZero(0, 4); pw.vint(0, 3); pw.pos(0, 2);
+  pw.bool(false); pw.bool(false); pw.bool(false);
+  // body: a8 pi3, bool 1db=false, b208 bool, b1f8 pi10, bool 1e7=false, b214 pi9, bool1eb=false, pi5 tag1ed, bool1f9=false
+  pw.pos(5, 3); pw.bool(false); pw.bool(true); pw.pos(456, 10); pw.bool(false);
+  pw.pos(123, 9); pw.bool(false); pw.pos(9, 5); pw.bool(false);
+  const proj = V.decodeProjectileBody(new V.BitReader(pw.finish(), 0), { name: 'TestProj', pre: 0, trg: 0, up: 0, ilb: false, dnr: false, ste: '', tse: '' }, { width: 21, mapWidth: 21 });
+  assert.equal(proj.bodyDecoded, true);
+  assert.equal(proj.kind, 1);
+  assert.equal(proj.x, 1500);
+  assert.equal(proj.y, 2500);
+  assert.equal(proj.a8, 5);
+  assert.equal(proj.b208, true);
+  assert.equal(proj.b1f8, 456);
+  assert.equal(proj.b214, 123);
+  assert.equal(proj.fade, 0);
+});
