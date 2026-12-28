@@ -139,7 +139,11 @@ class Messaging {
       };
       try {
         worker = new Worker(CHALLENGE_WORKER, {
-          workerData: { code: String(code), libgPath: require('node:path').join(__dirname, '..', 'data', 'libg.so') },
+          workerData: {
+            code: String(code),
+            // data/libg.so is local-only (not in git); tests pass a synthetic stub via config.libgPath.
+            libgPath: (this.config && this.config.libgPath) || require('node:path').join(__dirname, '..', 'data', 'libg.so'),
+          },
           resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
         });
       } catch (error) {

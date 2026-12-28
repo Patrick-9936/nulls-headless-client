@@ -20,13 +20,25 @@ test('ProxySources parses text, JSON, rejects private and credentials by default
     '1.1.1.1:80,US',
   ].join('\n');
   const list = Sources.parseText(text, 'socks5', {});
-  assert.deepEqual(list.sort(), ['http://8.8.8.8:3128', 'socks5://1.2.3.4:8080', 'socks5://1.1.1.1:80', 'socks5://5.6.7.8:1080', 'socks5://6.7.8.9:1081'].sort());
+  assert.deepEqual(
+    list.sort(),
+    [
+      'http://8.8.8.8:3128',
+      'socks4://9.9.9.9:1080',
+      'socks5://1.2.3.4:8080',
+      'socks5://1.1.1.1:80',
+      'socks5://5.6.7.8:1080',
+      'socks5://6.7.8.9:1081',
+    ].sort(),
+  );
   assert.deepEqual(Sources.parseText('socks5://10.0.0.1:1080', 'socks5', { allowPrivate: true }), ['socks5://10.0.0.1:1080']);
   assert.deepEqual(Sources.parseText('socks5://u:p@1.2.3.4:1080', 'socks5', { auth: true }), ['socks5://u:p@1.2.3.4:1080']);
   const json = JSON.stringify({ data: [{ ip: '9.8.7.6', port: 1080, protocols: ['socks5'] }, { ip: '9.8.7.5', port: 3128, protocols: ['http'] }] });
   assert.deepEqual(Sources.parseText(json, 'socks5', {}).sort(), ['http://9.8.7.5:3128', 'socks5://9.8.7.6:1080']);
-  assert.equal(Sources.sources.length, 57);
-  assert.ok(Sources.sources.every((s) => ['socks5', 'http'].includes(s.protocol) && s.url.startsWith('https://')));
+  assert.equal(Sources.sources.length, 61);
+  assert.ok(
+    Sources.sources.every((s) => ['socks5', 'socks4', 'http'].includes(s.protocol) && s.url.startsWith('https://')),
+  );
 });
 
 test('Args maps --proxy-pool to proxyPoolFile and keeps --proxy', () => {

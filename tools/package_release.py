@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -84,12 +85,29 @@ def package_keys(rel: Path) -> list:
     return keys
 
 
-def collect(root: Path, files: set, directories: set, production: set):
+def tracked_files(root: Path):
+    """Files tracked by git, or None when the tree is not a git checkout.
+
+    Only tracked files belong in the release: local research artifacts ignored via
+    .git/info/exclude (data/libg.so, *.bak, tools/patch-license.js, untracked dumps)
+    must never leak into the bundle or make local builds differ from CI checkouts.
+    """
+    try:
+        out = subprocess.check_output(['git', '-C', str(root), 'ls-files', '-z'], stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {name for name in out.decode('utf-8').split('\0') if name}
+
+
+def collect(root: Path, files: set, directories: set, production: set, tracked: set = None):
     entries = []
     # Sort by POSIX path, not by Path object, so the order is identical on every OS.
     for p in sorted(root.rglob('*'), key=lambda item: item.relative_to(root).as_posix()):
         rel = p.relative_to(root)
         if not p.is_file() or p.is_symlink():
+            continue
+        # node_modules is installed locally (gitignored); every other path must be tracked.
+        if tracked is not None and 'node_modules' not in rel.parts and rel.as_posix() not in tracked:
             continue
         if any(x in EXCLUDED_DIRS for x in rel.parts):
             continue
@@ -248,7 +266,13 @@ def main(argv) -> int:
     license_path = Path(config['clientLicensePath'])
     assert not license_path.is_absolute() and '..' not in license_path.parts
 
-    entries = collect(ROOT, set(FILES) | DOC_FILES | {license_path.as_posix()}, DIRECTORIES, production_packages(ROOT))
+    entries = collect(
+        ROOT,
+        set(FILES) | DOC_FILES | {license_path.as_posix()},
+        DIRECTORIES,
+        production_packages(ROOT),
+        tracked=tracked_files(ROOT),
+    )
     single_bytes = build_bundle(version, entries)
 
     if '--check' in argv:

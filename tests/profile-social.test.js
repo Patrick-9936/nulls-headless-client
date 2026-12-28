@@ -155,16 +155,17 @@ test('native room requests use the recovered create and free-text message IDs', 
     },
   };
   try {
-    for (const [action, id, hex] of [
+    for (const [action, id, hex, version = 0] of [
       [{ mode: 'create-room' }, 12541, '0000000000000000007f7f'],
-      [{ mode: 'chat', text: 'endy test' }, 14049, '00000009656e64792074657374'],
+      // libg v70: team chat 14049 encodes with packet version 23 (docs/protocol-evidence.json).
+      [{ mode: 'chat', text: 'endy test' }, 14049, '00000009656e64792074657374', 23],
       [{ mode: 'leave-room' }, 14353, ''],
     ]) {
       const m = new Messaging({ destroyed: false }, null, { config: require('../config.json'), account: {}, action });
       const sent = [];
       m.send = (type, payload, version) => sent.push([type, payload.toString('hex'), version]);
       m.runAction('home-data');
-      assert.deepEqual(sent, [[id, hex, 0]]);
+      assert.deepEqual(sent, [[id, hex, version]]);
     }
   } finally {
     global.Debugger = old;

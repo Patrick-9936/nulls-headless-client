@@ -7,6 +7,32 @@ const Messaging = require('../Messaging/Messaging');
 const rootBase = path.resolve(__dirname, '..');
 const baseConfig = require('../config.json');
 
+// data/libg.so is a local-only research artifact (not committed, absent in CI), so tests
+// build a sparse synthetic image with just the bytes the emulated paths read: the ELF
+// magic at +0 (libg.base.readU32()) and `mov w0, #0x2774 ; ret` at +0xbc050c (NativeFunction).
+const LIBG_STUB_OFFSET = 0xbc050c;
+const LIBG_STUB_SIZE = 0x1570000;
+const libgStubDir = path.join(rootBase, '.runtime', `test-libg-${process.pid}`);
+let libgStubPath = null;
+function ensureLibgStub() {
+  if (libgStubPath) return libgStubPath;
+  fs.mkdirSync(libgStubDir, { recursive: true });
+  libgStubPath = path.join(libgStubDir, 'libg.so');
+  const fd = fs.openSync(libgStubPath, 'w');
+  try {
+    fs.writeSync(fd, Buffer.from([0x7f, 0x45, 0x4c, 0x46]), 0, 4, 0);
+    const insn = Buffer.alloc(8);
+    insn.writeUInt32LE(0x5284ee80, 0); // mov w0, #0x2774 (10100)
+    insn.writeUInt32LE(0xd65f03c0, 4); // ret
+    fs.writeSync(fd, insn, 0, 8, LIBG_STUB_OFFSET);
+    fs.ftruncateSync(fd, LIBG_STUB_SIZE);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return libgStubPath;
+}
+test.after(() => fs.rmSync(libgStubDir, { recursive: true, force: true }));
+
 function makeMessaging(root) {
   const chunks = [];
   const socket = {
@@ -16,7 +42,7 @@ function makeMessaging(root) {
     },
   };
   const m = new Messaging(socket, null, {
-    config: { ...baseConfig },
+    config: { ...baseConfig, libgPath: ensureLibgStub() },
     account: {},
     root,
     accountPath: path.join(root, 'account.json'),
