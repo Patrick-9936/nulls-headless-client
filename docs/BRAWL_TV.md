@@ -51,8 +51,43 @@ node Program.js spectate --tag '#2C2LUYQCVL' --brawl-tv --seconds 4 --json
 
 ## Ограничения
 
-- Декодер данных мира `24109` (бит-поток компонентов v70) в этом модуле не реализован: `vision.decoded=false`, `entities=[]`, `world` содержит тик/транспорт/размер/`headHex`. Если другой агент добавит декодер в `BattleProtocol`, `VisionState` подхватит его автоматически; иначе нужен отдельный порт бит-стрима компонентов.
+- Обычные (`flag1=false`) кадры декодирует `BattleVision.decode`; spectator/Brawl TV кадры (`flag1=true`) — `lib/VisionSpectator.js` через `VisionState` (см. раздел 29.12.2026). Не-персонажи в spectator-кадрах отдаются метаданными (`classIndex/dataRef/instance/id`), их битовые тела по таблицам классов не разбираются; HP персонажей ищется сканом `positiveVInt(5)` в ~130 битах после base, поэтому в Showdown не привязан к base-HP (power cubes).
 - `--count > 1` не реализован (один зритель на аккаунт).
 - Внешние видеопотоки `24701 live:false` возвращают `stage:"external-stream"` без плеера.
 
-Тесты: `tests/brawl-tv.test.js`, `tests/brawltv.test.js` (golden hex `14104`, разбор `24112`/`24109`, локальный UDP-сокет сессии, mock-поток `spectate` с `24105`/`23456`).
+Тесты: `tests/brawl-tv.test.js`, `tests/brawltv.test.js`, `tests/brawltv-spectator.test.js`, `tests/brawltv-login.test.js` (golden hex `14104`, разбор `24112`/`24109`, локальный UDP-сокет, mock `spectate`, spectator-декодер на `tests/fixtures/vision-v70-brawltv.bin`, silent-login cooldown).
+
+## 29.12.2026 — причина silent login и схема spectator-кадров
+
+### `login rejected silently` в `brawl-tv`
+
+- `brawl-tv` логинится тем же `lib/Client.js` → `Messaging` путём, что `login`/`play`: те же `ClientHello`/`Login` v10, тот же `accounts/live-050.json` token, без `--use-token` и без отличий в hello. Отдельного «TV-логина» нет.
+- Доказательства из `.runtime`: `last-rejected.json` от `2026-12-28T18:02:39.610Z` с `reason:"silent-close"`; `challenge-log.jsonl` показывает 7 успешных входов с 16:41 по 17:58 UTC и **ни одной записи `recv20108` в 18:02**; `tv2.err` — `sent type=10101` и сразу закрытие без `20103/20104/20108`. То есть сервер закрыл TCP сразу после `Login` (rate-limit / IP-burn), а не сломался Wildcat-скрипт. Через 50 минут (18:53–18:59 UTC) тот же аккаунт снова получил `20104 LoginOk` + `24101 OwnHomeData`.
+- Исправление:
+  - текст ошибки теперь прямо говорит: сервер закрыл TCP после `Login`, это серверный IP/Integrity-gate cooldown, не ошибка Wildcat-скрипта; по-прежнему `do not retry from the same IP`;
+  - в `.runtime/last-rejected.json` пишутся `afterLogin:true`, `stage`, `elapsedMs`;
+  - после silent-close создаётся `.runtime/login-cooldown.json` (по умолчанию 120000 мс; `--login-cooldown-ms N`, `config.loginCooldownMs`, `NULLS_LOGIN_COOLDOWN_MS`, `0` отключает) — повторный вход с того же IP в окне cooldown падает сразу с понятной ошибкой `login paused: Ns cooldown ...`, не открывая сокет и не сжигая IP ещё раз;
+  - авто-ретраев по-прежнему нет (`loginRetry=0`), ручной `--login-retry N` работает как раньше;
+  - TV-запросы `24700/24701` после таймаута один раз повторяются, если за время ожидания пришёл и был отвечен `20108` (сервер игнорирует запрос, отправленный до `10321`).
+
+### Spectator-ветка `flag1=true` (libg v70.877)
+
+Разобрано по дампам `PADumper/.../78cca5f000-78cdfc5000-libg_fix.so` и сохранённой схеме прошлых Brawl TV прогонов (21:59–22:02):
+
+- `24109` (`0x106cf10`): 6 VInt (`tick, baseFrame, handledInputs, ?, viewers, hash`), `flag1` → `+0xac`; `0x10aee2c` (onVisionUpdate) кладёт `viewers` в `battle+0x144`, `flag1` в `battle+0x14d`, `tick` в `battle+0x150`. Мировой битстрим во всех кадрах читает одна и та же цепочка `0xfdf1bc` (`0xfdcab4` header → `0xfde688` players → `0xfdcd08` mode → `0xfdde68` tiles → `0xfde05c`/`0xfde504`/`0xfdeecc` → object list → `0xfa59e0` Character::decode). Отдельной «replay» схемы нет; отличия даёт контекст боя:
+  1. заголовок: `ownId=0`, `secondId=0`, `headerFlag=false`, `hFlag2=false`; `fde688` получает 10 игроков, ни один не совпадает с `ownId` → все блоки игроков читаются non-own веткой (то же число бит, что в обычном бою, но без own-полей);
+  2. Showdown (`modeId` sentinel 1): `fdcd08` не читает ни одного бита режима; в `fdeecc` используется дефолтная ширина `positiveVInt(3)`; в `fdf1bc` опциональное поле тега `0x174` (`func_0x01109198(battle+0x128)`) **не читается** — пост-заголовок начинается сразу с пяти компактных `oftenZero` нулей (`n05,n139,n13b,o172,o173` = биты `11111`);
+  3. карта: ветка `mapWidth < 22` даёт 5 бит на x и 6 на y; прямоугольник наблюдаемых кадров — `[0,0,16,61]` (17×62 тайла, не `[0,0,24,31]`: 24×31 получается при ошибочном 6/6-разборе и не вмещает 1871 бит флагов);
+  4. `fdde68` читает 2 булевых условия на тайл; в живом Showdown-кадре это **1871 бит** флагов (из максимума 17·62·2=2108), пост-заголовок начинается на `tileStart+1871`; сервер пишет нули `oftenZero` компактным битом `1`, поэтому скан с неканоническим нулём (6/5 бит) давал ложное совпадение `N=1836`, попадавшее в тот же object list;
+  5. object list: `oc=positiveVInt(4)`, ref = `intValue(2)` класс + `positiveVInt(4)` **индекс в таблице класса** (`11027c0` → `f38c94`), ids = `positiveVInt(5)`. Индексы не-персонажей выходят за старый лимит 300: в кадре встречались `600, 964, 1013`, `tailFlag=false`; ведущих персонажей было 9 (10-й в этот тик без сущности), затем 3 projectile и item;
+  6. Character base (`fa59e0` → `fdbaf8`): `x/y` читаются слотом `0x250` (`10fc554` = `positiveInt(16)`) либо, при `data+0x304 == 0x0d`, слотом `0x358` (`1100f9c` = `intValue(16)`, знак + 16 бит). В кадре Roller (`skin=417`) дал `x=4612, y=17621` на карте 17×62 именно в signed-ветке; обычный positiveInt давал `9225` (вне карты). После base `hp/maxHp` (`positiveVInt(5)`) лежат в ~55–80 битах; в Showdown maxHp зависит от power cubes, поэтому hp-скан не привязан к таблице base HP.
+
+Реализация: `lib/VisionSpectator.js` (самостоятельный декодер, `BattleVision.js` не тронут). `lib/VisionState.js` направляет сюда кадры при `meta.brawlTv`, `meta.spectator` или `wrapper.flags.flag1=true`; при ошибке возвращает `decoded:false` с текстом ошибки. Результат: `{decoded:true, format:'v70.877-spectator', players:10, entities, objects, projectiles, items, map:{rect,tileFlagCount}, events}`.
+
+Golden-фикстура: `tests/fixtures/vision-v70-brawltv.bin` (2 кадра, 24109 wrapper `flag1=true`) — **синтетическая**, построена по восстановленной схеме (10 non-own игроков, Showdown modeId 1, rect `[0,0,16,61]`, 1871 бит плиток, 9 персонажей + 3 projectile (dataRef 600/1013) + item, signed/unsigned координаты, hp/maxHp). Проверено: `worldDecoded:true`, 10 игроков, 9 сущностей, 13 объектов, координаты/HP обновляются, события `move`/`damage`.
+
+### Живой статус 29.12.2026 (18:52–18:59 UTC)
+
+- Вход `brawl-tv --account accounts/live-050.json` работает: `20104 LoginOk` → `24101 OwnHomeData` → `20105 FriendList`; `20108` Wildcat challenge приходит после Home, `10321` отвечается за ~0.35 с.
+- Сервер в этот период **не отвечал на `14700` (24700) и `14701` (24701)** даже после ответа `10321` и повторной отправки запроса (каналы 1/2/3, timeout 6–15 с). Свежий живой захват кадров/`20559` получить не удалось; старые дампы `live-tv*.frames.bin` из `$TMPDIR` потеряны при рестарте окружения. Поэтому live-верификация `brawl-tv --channel 1 --seconds 5` упирается в отсутствие ответа `24701`, а не в логин или декодер; при возобновлении ответов сервера `VisionState` уже отдаёт spectator-мир через `VisionSpectator`.
+- `brawl-tv` без `--channel` теперь опрашивает каналы из `24700` по порядку и выбирает первый живой (`24701 available && live`), пропуская мёртвые и внешние; если живых нет, возвращает `stage:"external-stream"` для первого доступного внешнего потока. `--channel N` проверяет только указанный канал.

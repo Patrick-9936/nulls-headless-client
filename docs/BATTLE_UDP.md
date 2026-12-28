@@ -105,3 +105,8 @@ node Program.js play --account accounts/bot.json --seconds 15 [--code ROOM] [--m
 исправлена привязка контроллера к свежей bаttle-сессии после login-24112. Координаты персонажа в
 живых кадрах 70.877 не подтверждены из-за неполного декодера полной схемы (см. выше). Golden-тесты:
 `NODE_OPTIONS=--max-old-space-size=384 node --test tests/battle-codec.test.js`.
+
+### Brawl TV / spectator 24109 (`flag1=true`)
+
+- `flag1` из обёртки `24109` (`0x106cf10` → `+0xac`) не переключает схему мира: `0x10aee2c` кладёт его в `battle+0x14d` (UI/флаг наблюдателя), а `0xfdf1bc` всегда читает одну цепочку. Отличия spectator-кадра — контекст: `ownId=0`, 10 non-own игроков (`0xfde688`), Showdown modeId 1 (`0xfdcd08` = 0 бит), пропуск опционального тега `0x174` в `0xfdf1bc`, ветка карты `mapWidth<22` (x 5 бит / y 6 бит) → rect `[0,0,16,61]` (17×62), 1871 бит флагов `0xfdde68`, индексы dataRef до 4095 (projectile 600/964/1013), `tailFlag=false`, и signed `intValue(16)` координаты (`0xfdbaf8`, слот `0x358`/`0x1100f9c`) для data class `0x0d`.
+- Декодер: `lib/VisionSpectator.js` (вызывается из `lib/VisionState.js` при `brawlTv`/`spectator`/`flags.flag1`), возвращает `format:'v70.877-spectator'`, 10 players, entities/objects/projectiles/items, map/tileCount, events. Подробности и живой статус — `docs/BRAWL_TV.md`.
