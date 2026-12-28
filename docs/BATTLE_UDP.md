@@ -47,11 +47,15 @@ node tools/candidates.js stop
 - `BattleProtocol.decodeVisionData/decodeWorld/decodeVision` экспортируют декодер (его подхватывает `lib/VisionState.js`).
 
 Формат сверен с открытым эталонным энкодером BSA-V70 (MIT, v70.648, `Logic::gameObjects/character/projectile`)
-и закрыт golden-векторами `tests/battle-codec.test.js`. Ограничение: живой сервер Nulls 70.877 пишет полную
-схему v70.877 (дополнительные ветки блока игроков/режима/карты, которых нет в упрощённом BSA-энкодере);
-на живых кадрах 28.12.2026 BSA-декодер не находит собственного персонажа (`worldDecoded:false`) —
-полный декодер веток libg 70.877 (`sub_fdcab4/fde688/fdcd08/fdf1bc`, `Character::decode 0xfa59e0`) остаётся
-следующим шагом. Живые кадры 3 сессий сохранены в `$TMPDIR/vision-frames*.bin` (вне репозитория).
+и закрыт golden-векторами `tests/battle-codec.test.js`. Для живого Nulls 70.877 добавлен полный декодер
+`decodeV70()` (ветки `fdcab4/fde688/fdcd08/fdf1bc/fdde68/fde05c/fde504/fdeecc`, базовый
+`Character::decode 0xfa59e0`): 6 игроков, mode 0 GemGrab, карта `Gemgrab_36`, 64 бита флагов плиток,
+список объектов, свой персонаж `1000000` + до 6 персонажей с `x/y/z/owner/team/hp/maxHp/alive`, события
+`move/damage/...` через `meta.previous`. Старый BSA-декодер оставлен как `decodeLegacy()` и fallback.
+Проверено на всех 320 живых кадрах (`vision-frames*.bin`): `worldDecoded:true`, сущности и HP
+разбираются, координаты обновляются; golden-фикстура `tests/fixtures/vision-v70-frames.bin` в тестах.
+Подробности и живой статус (включая новый 20108 `libg.base.readU32` и серверный `error=11` после
+escalation) — в `docs/BATTLE-LIVE.md`.
 
 ### ClientInput (10555) v70 — поля и типы
 

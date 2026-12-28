@@ -425,3 +425,41 @@ test('BattleSession helpers queue v70 inputs and clear them on handledInput ack'
   assert.equal(session.queue.length, 3);
   session.close();
 });
+
+test('v70.877 live fixture decodes own character, entities, hp and movement events', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
+  const frames = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
+    o += 4 + len;
+  }
+  assert.equal(frames.length, 2);
+  const w1 = V.decode(frames[0].data, { tick: frames[0].tick });
+  assert.equal(w1.decoded, true);
+  assert.equal(w1.format, 'v70.877-full');
+  assert.equal(w1.ownId, 1000000);
+  assert.equal(w1.own.id, 1000000);
+  assert.equal(w1.own.x, 2550);
+  assert.equal(w1.own.y, 9750);
+  assert.equal(w1.own.hp, 7800);
+  assert.equal(w1.own.maxHp, 7800);
+  assert.equal(w1.own.ownerIndex, 0);
+  assert.equal(w1.own.team, 0);
+  assert.equal(w1.entities.length, 6);
+  const ents = new Map(w1.entities.map((e) => [e.ownerIndex, e]));
+  assert.equal(ents.get(1).hp, 7000);
+  assert.equal(ents.get(2).hp, 11400);
+  assert.equal(ents.get(19).x, 2550);
+  assert.equal(ents.get(19).y, 150);
+  assert.equal(ents.get(19).team, 1);
+  assert.equal(ents.get(21).hp, 8000);
+  const w2 = V.decode(frames[1].data, { tick: frames[1].tick, previous: w1 });
+  assert.equal(w2.decoded, true);
+  assert.equal(w2.own.x, 2550);
+  assert.equal(w2.own.y, 9750);
+  assert.equal(w2.entities.length, 6);
+  assert.ok(w2.events.some((e) => e.type === 'move' && e.id === 1000001));
+});

@@ -22,11 +22,20 @@ const BOOTSTRAP = `
   // $bindings(libg.base) dictionary; these are plain non-native placeholders with the
   // same top-level API shape (name/path/base/export lookups returning empty values).
   globalThis.__api = (() => {
+    const base = new Number(0x70000000);
+    base.add = (off) => new Number(0x70000000 + Number(off || 0));
+    const read = (off, size) => globalThis.__readLibg(Number(off || 0), size);
+    base.readU32 = (off = 0) => read(off, 4).readUInt32LE(0);
+    base.readS32 = (off = 0) => read(off, 4).readInt32LE(0);
+    base.readU16 = (off = 0) => read(off, 2).readUInt16LE(0);
+    base.readU8 = (off = 0) => read(off, 1).readUInt8(0);
+    base.readPointer = (off = 0) => new Number(read(off, 8).readBigUInt64LE(0) & 0xffffffffn);
+    base.toString = () => '0x70000000';
     const makeModule = (name) => ({
       name,
       path: name,
-      base: 0,
-      size: 0,
+      base,
+      size: 0x1570000,
       findExportByName: () => null,
       getExportByName: () => null,
       enumerateExports: () => [],
@@ -38,6 +47,27 @@ const BOOTSTRAP = `
     return { bindings, libg: makeModule('libg.so'), libc: makeModule('libc.so'), send };
   })();
 `;
+
+function makeLibgReader() {
+  try {
+    const fs = require('node:fs');
+    const p = workerData && workerData.libgPath;
+    if (!p || !fs.existsSync(p)) return () => Buffer.alloc(8);
+    const fd = fs.openSync(p, 'r');
+    const head = Buffer.alloc(4096);
+    fs.readSync(fd, head, 0, 4096, 0);
+    return (off, size) => {
+      off = Number(off) || 0;
+      if (off < 0) off = 0;
+      if (off + size <= head.length) return head.subarray(off, off + size);
+      const tmp = Buffer.alloc(size);
+      fs.readSync(fd, tmp, 0, size, off);
+      return tmp;
+    };
+  } catch {
+    return () => Buffer.alloc(8);
+  }
+}
 
 function finish(message) {
   try {
@@ -52,7 +82,7 @@ function main() {
   let context;
   try {
     context = vm.createContext(
-      {},
+      { __readLibg: makeLibgReader() },
       {
         name: 'challenge-20108',
         codeGeneration: { strings: true, wasm: false },

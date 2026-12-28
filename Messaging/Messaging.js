@@ -139,7 +139,7 @@ class Messaging {
       };
       try {
         worker = new Worker(CHALLENGE_WORKER, {
-          workerData: { code: String(code) },
+          workerData: { code: String(code), libgPath: require('node:path').join(__dirname, '..', 'data', 'libg.so') },
           resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
         });
       } catch (error) {
