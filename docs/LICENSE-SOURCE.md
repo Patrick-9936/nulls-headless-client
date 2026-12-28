@@ -217,3 +217,169 @@ Initial genuine pool to seed (3 × 696 B): `35183bb4…` (local sidecar),
 `4aae76c2…` (nb-fresh Release `v70.877` asset, Range-extractable). Replenish
 cost stays as in «Recommended pool architecture»: one full 1.36 GB GET per new
 block; GitHub Release Range reads only fetch an already-produced run's block.
+
+## Попытка обхода воркера/криптоанализа
+
+Date: 2026-12-29 (second pass, on top of `e2434a0`). Scope: non-destructive HTTP
+probes of the download chain and offline analysis of the three genuine 696-byte
+blocks. Live probes: 23 lightweight requests to Nulls infrastructure, 2.3 s
+spacing, `--max-filesize 131072`; the two Range-GETs to the APK were aborted as
+soon as the cap was exceeded.
+
+### Verdict
+
+No worker bypass, cache-key confusion, licence API, or offline forgery shortcut
+was found. The extra probes only uncovered a static `/bsupdate` landing page on
+`mirror.dnull.xyz` that redirects back to `dnull.xyz/latest_bs`. `tempweb`
+ignored `Range` with HTTP/2 and HTTP/1.1, `Accept-Encoding: identity` and `br`,
+and every query variant tried; `nulls.gg` is behind a Cloudflare managed
+challenge and returned no direct-link metadata.
+
+Offline, the 692 non-length bytes remain statistically indistinguishable from
+uniform random data. Using the field-A plaintext decoded in `e2434a0` as known
+plaintext confirms that field A is only the client-readable half (JSON with
+`licenseIssueTime`, `licenseIssuer: "cf-main"`, `acceptLanguage`,
+`serverPublicKey`), while field B is an independently sized, server-private
+token. Re-encrypting field A is possible with the embedded client secret key,
+but field B cannot be produced; no key, generator, checksum or short-seed
+shortcut was found. Cheapest legitimate source is still the reusable genuine
+pool, replenished by a full APK GET on a GitHub Actions runner.
+
+### Additional HTTP probes (23 requests)
+
+| # | Request | Result |
+| --- | --- | --- |
+| 1 | `GET https://dnull.xyz/latest_bs` (Chrome UA) | `302` → `https://tempweb.nullsusercontent.com/fpapk/nb_70.877_release_27b91f81.apk`; `cf-cache-status: DYNAMIC`; no `set-cookie`, `alt-svc`, `vary`, `cache-control`, or `access-control-*` |
+| 2–5 | same with `?licence=1`, `?format=json` + `Accept: application/json`, `?raw=1`, `Accept: application/json` | all `302`, byte-identical `location`; no content negotiation, no cookie set |
+| 6 | `GET https://dnull.xyz/latest_bs/` | `404` (nginx/1.26.3 error page behind Cloudflare) |
+| 7 | `GET https://dnull.xyz/robots.txt` | `200` 69 B, `cf-cache-status: BYPASS`; content: `Allow: /`, **`Disallow: /bsupdate`**, `Host: https://dnull.xyz` |
+| 8 | `GET https://dnull.xyz/.well-known/security.txt` | `404` (nginx/1.26.3) |
+| 9 | `GET https://dnull.xyz/bsupdate` | `301` → `https://mirror.dnull.xyz/bsupdate/`, `cache-control: no-store` |
+| 10 | `GET https://mirror.dnull.xyz/bsupdate/` | `200` 2380 B static HTML (`last-modified` 2023-04-03, `cf-cache-status: DYNAMIC`); "NB Update" landing page, link + JS `window.location` back to `https://dnull.xyz/latest_bs`; no API, token or licence data |
+| 11–12 | `GET https://mirror.dnull.xyz/robots.txt` then `/` | robots identical 69 B (`Host: https://dnull.xyz`); root `503` |
+| 13 | `HEAD https://tempweb.nullsusercontent.com/fpapk/nb_70.877_release_27b91f81.apk` | `200`, `content-type: application/vnd.android.package-archive`, `accept-ranges: none`; **no** `content-length`, `etag`, `last-modified`, `cache-control`, `content-disposition`, `vary`, `alt-svc` or `access-control-*` |
+| 14–17 | same HEAD with `?download=1`, `?licence=1`, `?format=json` + `Accept: application/json`, `?raw=1` | all `200`, same headers; query string has no effect |
+| 18 | `HEAD .../nb_70.877_release_27b91f81.apk/` | `404` (`text/html;charset=UTF-8`) |
+| 19 | `HEAD` APK + `Range: bytes=1357680000-1357680500` | `200`, `accept-ranges: none`; still no `content-length` or `content-range` |
+| 20 | `OPTIONS` APK + `Origin` + `Access-Control-Request-Method: GET` | `405`, `content-length: 136`; no `access-control-allow-*` |
+| 21 | `GET` APK + `Range: bytes=1357680000-1357680500`, HTTP/2, `Accept-Encoding: identity` | `200`, `content-length: 1360688785`, `accept-ranges: none`, no `content-range`; aborted at cap (`curl` exit 63) |
+| 22 | `GET` APK + same `Range`, HTTP/1.1, `Accept-Encoding: br` | `200`, `content-length: 1360688785`, `accept-ranges: none`, no `content-encoding`; aborted at cap |
+| 23 | `GET https://nulls.gg/servers/nulls-brawl/download/` (browser UA, `Range: bytes=0-131071`) | `403`, `cf-mitigated: challenge`, 5429 B managed-challenge page; no page/body metadata obtained |
+
+The mirror pages and API search produced no other endpoint:
+
+- `bs-apk-mirror` is still the only public mirror with a current 70.877 asset.
+  `nb-fresh` is private; its removed `sigblock-latest` release returns `404` and
+  its only tag is `v70.877`. `bs-apk-mirror` has no forks and no surviving older
+  release assets.
+- `bs-apk-mirror`'s workflow (`workflow_dispatch` + daily cron) downloads the
+  APK, extracts `0x544e3713`, and now commits `licenses/<sha256>.bin` in
+  addition to `client-license.bin`. Today `licenses/` contains only
+  `35183bb4…`; a future run would add a fresh block to git. The workflow still
+  works on the runner, not locally.
+- `Merennor/nullsb-releases` `v70.877` asset is from 2026-11-23 (old rejected
+  format, already listed above). `nullbrawlpro.com/old-version/` links only to
+  `https://dnull.xyz/latest_bs` and `latest_bs_i`.
+- GitHub code search for `nullsusercontent`, `fpapk`, `tempweb`, `latest_bs`,
+  `544e3713`, `27b91f81` found no Worker source, no alternate host and no public
+  licence endpoint beyond our repository and the mirror repos.
+- Installed `gg.nulls.library` v2.0.3 (`Script Library`, 6.3 MB) exposes only
+  script-service URLs (`scripting.nulls.gg`, `connect.nulls.gg`,
+  `link.nulls.gg`, Supabase `library-proxy`/`settings-sync`); no APK/licence API
+  strings were found.
+- The installed game `base.apk` (readable at
+  `/data/app/.../daniillnull.nulls.brawlstars.../base.apk`) contains the same
+  `4aae76c2…` block as `nb-fresh`, so it is not a fourth sample.
+
+### Offline comparison of the 696-byte blocks
+
+Three current genuine blocks were compared: `35183bb4…` (local),
+`18f4013e…` (`bs-apk-mirror` release asset), `4aae76c2…` (`nb-fresh` asset and
+installed `base.apk`). Layout in all three: `hdr[0..55]` + `u16LE 195` +
+`A[195]` + `u16LE 441` + `B[441]`.
+
+- Only the four length bytes are constant across all three (`+56,+57` and
+  `+253,+254`). Equal-byte counts for the pairs are `6`, `7`, `9`; subtracting
+  the four length bytes leaves `2`, `3`, `5` random coincidences, versus
+  `692/256 = 2.70` expected per pair. No 4-byte substring is shared by two
+  blocks and there is no repeated aligned 16-byte chunk.
+- Entropy (Shannon, bits/byte): header `5.651 / 5.486 / 5.593` (56 B), field A
+  `7.049 / 6.962 / 7.037` (195 B), field B `7.513 / 7.562 / 7.478` (441 B).
+  These match the finite-sample uniform expectation for those lengths. Pearson
+  chi-square over 256 byte buckets (df=255): header `245.7 / 282.3 / 254.9`,
+  A `231.7 / 247.4 / 229.0`, B `267.8 / 233.0 / 280.6` (all within 1.3σ).
+  Ones-bit fractions are `0.498–0.540`; serial correlation is within `±0.102`;
+  sliding 24-byte entropy ranges `4.14–4.58` (maximum possible `log2(24)=4.585`).
+- Pairwise XOR entropies (whole 696 / header / A / B): `7.694/5.629/6.911/7.520`,
+  `7.707/5.615/6.975/7.545`, `7.652/5.593/6.858/7.458` — no entropy drop, no
+  repeating-key relation and no common prefix. Mean normalised Hamming distance
+  at candidate XOR periods 1–32 stays in `0.43–0.49` (random expectation `0.50`,
+  small-sample noise) with no outlier period. `zlib.compress()` yields 707 B for every block
+  (`696 + 11` stored-block overhead); LZMA/bzip2 also expand.
+- No fixed magic, ASN.1 SEQUENCE header or plaintext serialization marker; no
+  printable strings beyond random 4–6 byte runs. No unkeyed hash or checksum relation was found:
+  MD5/SHA-1/SHA-224/SHA-256/SHA-384/SHA-512/SHA3-224/256/384/512/BLAKE2b/2s of
+  A, B, A‖B, B‖A, header, whole block, header‖A‖B and length-prefixed variants
+  never match any 4–64 byte window of header/A/B; CRC32, CRC32C, Adler-32,
+  FNV-1a-32, Fletcher-32 and Fletcher-16 of A/B/combinations are absent.
+- The 64-hex server key from `config.json` (`656aa590…`) does not appear in any
+  block, and no 64-byte window of any block verifies as an Ed25519 signature
+  over A/B/header/full-block combinations under it. No 8-byte chunk of any block
+  appears in `libg.so` (all three local copies) or `libwildcat.so`; the byte
+  patterns `13374e54` and `544e3713` are absent from both libraries.
+
+### Field B with field A known plaintext
+
+The `e2434a0` decode of field A gives `len1 = 16 + len(JSON)`, with JSON
+`version:1`, `licenseIssueTime`, `licenseIssuer:"cf-main"`, `acceptLanguage`,
+`serverPublicKey` (fresh 32-byte hex per download). `len2` does **not** track
+the JSON length:
+
+| block | len1 / field A | JSON length | len2 / field B | if 16-byte tag: B plaintext |
+| --- | --- | --- | --- | --- |
+| `5c1b7f28…` (599) | 195 | 179 | 344 | 328 |
+| `ad59a23c…` (598) | 195 | 179 | 343 | 327 |
+| `35183bb4…`, `18f4013e…`, `4aae76c2…` (696) | 195 | 179 | 441 | 425 |
+| `4b8a690f…` (698) | 195 | 179 | 443 | 427 |
+| `a44cf06b…` (622) | 220 | 204 (+`allowUnsignedMods`) | 342 | 326 |
+| `600d6de7…` (741) | 240 | 224 (`acceptLanguage` set) | 441 | 425 |
+| `f0cd043a…` (808) | 294 | 278 (`acceptLanguage` set) | 454 | 438 |
+
+Even two blocks with identical 179-byte JSON (`598` and `599`) differ by one byte
+in `len2`, so field B contains request/server-side variable data independent of
+field A. Additional offline checks on field B:
+
+- Raw field-A JSON, the `serverPublicKey` hex/bytes and any 4–64-byte prefix of
+  them are absent from B; SHA/MD5/BLAKE2/SHA3 hashes and CRC32 of the header, A,
+  JSON, ephemeral key, nonce or concatenations do not occur in B; no Ed25519
+  signature slice in A/B/header verifies under the decoded per-download
+  `serverPublicKey` over the obvious messages.
+- The client static key opens A only, not B (already tested in `e2434a0` in
+  box/sealed-box/header-nonce/custom-NaCl layouts). Re-encrypting A with the
+  client key is therefore possible, but a single flipped byte in A or B still
+  yields `LoginFailed error=8`, so field B authenticates the block.
+- The data are consistent with a server-private AEAD/box token (e.g. NaCl
+  `crypto_box`/`secretbox`, AES-GCM, or a signed compressed payload) whose key
+  is held by the `cf-main` Worker and the game backend, but the exact scheme is
+  not observable from the client samples. A client-side key or format hint is
+  not in `libg.so`, `libwildcat.so` or the decoded Wildcat script.
+
+### Feasibility and recommendation
+
+| Approach | Result |
+| --- | --- |
+| Worker/cache/debug bypass | No cacheable variant, query switch, Range path or debug endpoint found; `cf-cache-status: DYNAMIC`, `accept-ranges: none`, `cf-mitigated: challenge` on `nulls.gg`; Cloudflare Worker secrets are server-side |
+| Alternate host / static APK with Range | Only `bs-apk-mirror` (one fresh block per workflow run); `Merennor` asset is the old rejected format; `nb-fresh` private; no other live mirror found |
+| Licence API / launcher JS | No endpoint found in `dnull.xyz`/`mirror.dnull.xyz`/`gg.nulls.library`; `/bsupdate` is only a landing page |
+| Brute-force key or hash | Field B is 327–438 bytes of high-entropy data with no unkeyed checksum; if keyed with ≥128 bits the search is ≥2^128, no offline oracle, and the only online signal is `error=8`; infeasible |
+| Re-encrypt field A only | Cryptographically possible (client secret key is in the script) but rejected because field B still has to authenticate header+A; no shortcut |
+| Server parser/exploit | Not attempted; would require live exploitation and is out of scope for this non-destructive pass |
+| Genuine blocks | Pool of 3 works; replenish by full GET on a GitHub runner (`bs-apk-mirror` workflow_dispatch/daily cron, `licenses/<sha>.bin` commit, or private `nb-fresh`), then fetch with Range/raw sidecar. One run = one new block at ~1.36 GB runner ingress |
+
+Recommendation: keep the 3-block private pool and the Actions-based
+replenishment; treat field-A re-encryption as a dead end and do not spend time
+on offline key/signature brute force. If a future block format changes, repeat
+the field-A decode and the length comparison first; a new client-readable field
+or a reused nonce/key would be the only realistic new opening. No new tool was
+added because no working mint/bypass was found; `tools/license-pool.js` from
+`e2434a0` already covers offline pool storage/dispensing.
