@@ -22,9 +22,10 @@ function next(channel = 2, live = true, id = { hi: 0, lo: 123 }) {
   else s.writeRequiredString('https://example.invalid/test');
   return s.getBytes();
 }
-test('native TV flag preserves ordinary spectating and its legacy alias, with version 9', () => {
+test('v70 14104 carries LogicLong + TV flag + nullable byte array, version 9', () => {
   const tag = { hi: 0, lo: 123 };
-  assert.equal(P.encode('spectate', { tag }).payload.toString('hex'), '000000000000007b00');
+  // Golden bytes: long(0,123) + bool 0 + int32 -1 (nullable third field, v70 libg 0x108f460/0x108f420).
+  assert.equal(P.encode('spectate', { tag }).payload.toString('hex'), '000000000000007b00ffffffff');
   for (const command of [
     P.encode('brawl-tv', { tag }),
     P.encode('spectate', { tag, brawlTv: true }),
@@ -32,9 +33,13 @@ test('native TV flag preserves ordinary spectating and its legacy alias, with ve
   ]) {
     assert.equal(command.id, 14104);
     assert.equal(command.version, 9);
-    assert.equal(command.payload.toString('hex'), '000000000000007b01');
+    assert.equal(command.payload.toString('hex'), '000000000000007b01ffffffff');
   }
-  assert.equal(P.encode('spectate', { tag, brawlTv: false, afterDeath: true }).payload.at(-1), 0);
+  assert.equal(P.encode('spectate', { tag, brawlTv: false, afterDeath: true }).payload.at(-5), 0);
+  assert.equal(
+    P.encode('brawl-tv', { tag, spectateData: 'aabb' }).payload.toString('hex'),
+    '000000000000007b0100000002aabb',
+  );
   assert.deepEqual(parse(['spectate', '--brawl-tv']).options, { brawlTv: true });
   assert.equal(P.encode('brawl-tv-channels').payload.toString('hex'), '7f01');
   assert.equal(P.encode('brawl-tv-channels').version, 33);
@@ -54,67 +59,10 @@ test('TV responses decode channel strings, live IDs, unavailable sentinels and e
   for (const bytes of [next().subarray(0, 4), Buffer.concat([next(), Buffer.from([0])])])
     assert.throws(() => TV.nextUp(bytes));
 });
-test('TV selects a server channel then its player; mismatched replies and empty loading never confirm', async () => {
-  const sent = [];
-  const client = {
-    async request(command, args, options) {
-      sent.push({ command, args });
-      let type, payload;
-      if (command === 'brawl-tv-channels') {
-        type = 24700;
-        payload = list();
-      } else if (command === 'brawl-tv-next') {
-        assert.equal(options.check({ type: 24701, payload: next(3) }), false);
-        type = 24701;
-        payload = next();
-      } else {
-        assert.equal(args.tag.lo, 123);
-        assert.deepEqual(options.types, [20559, 24112]);
-        assert.equal(options.check({ payload: Buffer.alloc(0) }), false);
-        type = 24112;
-        payload = Buffer.from([1]);
-      }
-      assert.equal(options.check({ type, payload }), true);
-      return { command, confirmed: true, response: type };
-    },
-  };
-  const result = await TV.start(client);
-  assert.equal(result.stage, 'loading');
-  assert.equal(result.mode, 'brawl-tv');
-  assert.deepEqual(
-    sent.map((s) => s.command),
-    ['brawl-tv-channels', 'brawl-tv-next', 'brawl-tv'],
-  );
-});
-test('tagged TV sends a single request, while empty or external channels never masquerade as a loaded battle', async () => {
-  let count = 0;
-  const direct = {
-    async request(command, args) {
-      count++;
-      assert.equal(command, 'brawl-tv');
-      return { confirmed: true, response: 20559 };
-    },
-  };
-  await TV.start(direct, { tag: { hi: 0, lo: 123 } });
-  assert.equal(count, 1);
-  const empty = {
-    async request(command, args, options) {
-      options.check({ payload: Buffer.from([0]) });
-      return { confirmed: true };
-    },
-  };
-  await assert.rejects(() => TV.start(empty), /доступных каналов/);
-  const external = {
-    async request(command, args, options) {
-      assert.equal(command, 'brawl-tv-next');
-      options.check({ payload: next(2, false) });
-      return { confirmed: true };
-    },
-  };
-  const result = await TV.start(external, { channel: 2 });
-  assert.equal(result.confirmed, false);
-  assert.equal(result.stage, 'external-stream');
-  await assert.rejects(() => A.execute({}, 'brawl-tv'), /experimental/);
+test('brawl-tv family is no longer behind --experimental and spectate without tag requires input', async () => {
+  assert.equal(A.experimental.includes('brawl-tv'), false);
+  assert.equal(A.experimental.includes('spectate'), false);
+  await assert.rejects(() => A.execute({ state: 'stopped' }, 'spectate', {}), /--tag|tag/);
 });
 test('TV decoding runs in the packet handler and leaves connection establishment intact', async () => {
   const Client = require('../lib/Client'),

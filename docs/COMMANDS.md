@@ -19,11 +19,11 @@
 | friends | полный серверный список |
 | friends-online | только явно подтверждённые онлайн, неизвестные учитываются отдельно |
 | top | рейтинг игроков: `--type 0 [--local] [--brawler 16:0]`; теги, места, очки |
-| spectate | `--tag '#TAG'`; цель должна быть в бою, оставляет подключение открытым |
+| spectate | `--tag '#TAG' [--brawl-tv] [--seconds N]`; цель в бою, 14104 v9 + 20559/24112 + UDP 24109 + keepalive 10555, выход по 24105/23456/`--seconds` |
 | stop-spectate | остановка наблюдения и повторный вход с подтверждением Home |
-| brawl-tv | `--experimental`; первый канал, `--channel ID` или `--tag '#TAG'`; TV-флаг и загрузка |
-| brawl-tv-channels | `--experimental`; список каналов, ответ 24700 |
-| brawl-tv-next | `--experimental --channel ID`; следующая трансляция, ответ 24701 |
+| brawl-tv | `[--channel ID]` / `--tag '#TAG' [--seconds N]`; полный поток наблюдения Brawl TV (TV-флаг true) |
+| brawl-tv-channels | список каналов Brawl TV, ответ 24700 |
+| brawl-tv-next | `--channel ID`; следующий игрок/поток канала, ответ 24701 |
 
 Подробности Brawl TV: [BRAWL_TV.md](BRAWL_TV.md). Для `spectate` есть флаг `--brawl-tv`; старое имя `--after-death` сохранено для совместимости.
 

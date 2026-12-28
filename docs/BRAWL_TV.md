@@ -1,39 +1,58 @@
-# Brawl TV
+# Brawl TV и наблюдение (v70.877)
 
-Поддержаны список каналов, запрос следующей трансляции и наблюдение в TV-режиме. На обычный запрос 14104 добавляется TV-флаг `true`; обычное наблюдение использует `false`. Это подтверждено native-вызовами Nulls v69.252. Frida, root и установленная игра для этих команд не нужны.
+Полный сквозной поток: каналы `14700→24700`, следующий боец `14701→24701`, запрос наблюдения `14104`, загрузка `20559`, UDP-подключение `24112`, кадры `24109` по UDP (и запасной вариант по TCP), keepalive `10555 ClientInput` каждые 50 мс, корректное завершение по `24105 SpectateFailed` и `23456 BattleEnd`.
+
+## Команды
 
 ```sh
-# Список каналов от сервера
-node Program.js brawl-tv-channels --account accounts/bot-1.json --experimental --once
+# Список каналов (сервер отдаёт каналы 1/2/3)
+node Program.js brawl-tv-channels --account accounts/lic698.json --json
 
-# Следующая трансляция канала; ID берётся из списка, а не подбирается
-node Program.js brawl-tv-next --channel 0 --account accounts/bot-1.json --experimental --once
+# Текущий игрок канала
+node Program.js brawl-tv-next --channel 1 --account accounts/lic698.json --json
 
-# Открыть первый доступный канал
-node Program.js brawl-tv --account accounts/bot-1.json --experimental --battle-transport udp
+# Смотреть Brawl TV (канал или явный тег), 10 секунд по умолчанию
+node Program.js brawl-tv --channel 1 --account accounts/lic698.json --seconds 4 --json
+node Program.js brawl-tv --tag '#8R88G82L28' --account accounts/lic698.json --seconds 4 --json
 
-# Открыть выбранный канал
-node Program.js brawl-tv --channel 0 --account accounts/bot-1.json --experimental --battle-transport udp
-
-# TV-режим наблюдения по тегу, как в Brawl-Spectator
-node Program.js brawl-tv --tag '#8R88G82L28' --account accounts/bot-1.json --experimental --battle-transport udp
-
-# Флаг для обычной команды spectate
-node Program.js spectate --tag '#8R88G82L28' --brawl-tv --account accounts/bot-1.json --battle-transport udp
-
-# Для уже работающей сессии fleet
-node tools/fleet.js command --bot 1 --action brawl-tv --tag '#8R88G82L28' --experimental
-node tools/fleet.js command --bot 1 --action stop-spectate
+# Обычное наблюдение (brawlTv=false)
+node Program.js spectate --tag '#2C2LUYQCVL' --account accounts/lic698.json --seconds 4 --json
+node Program.js spectate --tag '#2C2LUYQCVL' --brawl-tv --seconds 4 --json
 ```
 
-Нужен существующий аккаунт или новый файл с `--name`. Для TCP-прокси добавьте `--proxy-pool-file PATH`; для UDP требуется SOCKS5 UDP ASSOCIATE. Прямое подключение используется по умолчанию.
+`--seconds N` (0–300; `0` = до конца боя, максимум 120 с) задаёт длительность просмотра; `--timeout MS` — ожидание первого ответа на `14104`/первого кадра. `--count N` принимает только `1`: несколько зрителей на один аккаунт не поддерживаются (нужны отдельные аккаунты/сессии). Команды `brawl-tv*` больше не требуют `--experimental`.
 
-`brawl-tv` с тегом отправляет один запрос 14104, version 9, LogicLong + true. Без тега клиент получает каналы (14700→24700), выбирает первый либо `--channel`, запрашивает следующую трансляцию (14701→24701), затем открывает указанного сервером игрока. Оба запроса каналов имеют version 33. Никаких массовых зрителей или фоновых циклов эти команды не запускают.
+Результат (`--json` → `{ok:true,result:{…}}`): `mode`, `stage:"watching"`, `player:{hi,lo,tag}`, `broadcast` (если выбран канал), `loading` (20559), `udp` (`host/port/session/encrypted/state/sent/received/visionUpdates/invalid/serverTick/inputAck`), `vision` (`frames`, `ticks:{first,last}`, `decoded`, `world`, `timeline` по секундам), `stopped` (`seconds|battle-end|failed`), `battleEnd`, `tcpClosed`.
 
-Пустой канал и ID 0:0/-1:-1 не считаются доступной трансляцией. Ответ следующего канала с другим ID игнорируется. Ответ внешнего видеопотока возвращает `stage: external-stream`, `confirmed: false`: видеоплеер в headless-клиенте отсутствует, ссылки автоматически не открываются. Второе числовое поле 24701 сохранено как `marker`; его точная семантика не установлена.
+## Провод `14104 StartSpectateMessage` v9 (v70.877)
 
-`stage: loading` подтверждает только непустой ответ 20559/24112. Для подтверждения поступления кадров используйте UDP; получение загрузки не доказывает видимость зрителя в игровом интерфейсе. Повторный выбор каналов после матча не автоматизирован. Сервер может не поддерживать список TV-каналов или отклонить запрос по тегу; команды остаются экспериментальными до проверки реальных ответов.
+Текущий `data/libg.so` (v70.877) декодирует/кодирует **три** поля (старая схема v69 без третьего поля роняет TCP-соединение — сервер закрывает сокет сразу после пакета):
 
-Старый `spectate --after-death` сохранён как совместимый псевдоним того же флага. Название было неточным: это TV-режим, поведение после смерти этим параметром отдельно не подтверждено. Явный `--brawl-tv=false` имеет приоритет над старым параметром.
+- `0x108f460` decoder, `0x108f420` encoder, конструктор `0x108f3bc`:
+  1. `LogicLong targetId` (8 байт big-endian, `long(hi,lo)`);
+  2. `Boolean brawlTv/afterDeath` (1 байт/бит);
+  3. `nullable byte array` — `int32` длина + байты; `-1` (`ffffffff`) = null, максимум 36 байт (`mov w1,#0x24` в декодере).
+- Callsite Brawl TV `0x82005c` передаёт `x3 = 0` → null: `…01 ffffffff`.
+- Callsites обычного наблюдения `0x933438`, `0x933568` передают необязательный blob (в headless-клиенте `--spectate-data HEX` / null).
+- Golden hex: `spectate #…` → `000000000000007b00ffffffff`; `brawl-tv #…` → `000000000000007b01ffffffff`; version `9`.
 
-Источники: [Brawl-Spectator](https://github.com/byRyo/Brawl-Spectator), [StartSpectateMessage](https://github.com/byRyo/Brawl-Spectator/blob/main/src/packets/client/StartSpectateMessage.js); автор указывает старую версию игры. В Nulls использованы собственные адреса, а не устаревшие offsets проекта. Native-подтверждения: `docs/native/brawl-tv-flag.txt`, `14700-encode.txt`, `14701-encode.txt`, `24700-encode-decode.txt`, `24701-encode-decode.txt` и `docs/protocol-evidence.json`.
+`24112 UdpConnectionInfoMessage`: `port VInt`, `host String`, `session ByteArray(10)`, `key nullable ByteArray` (`-1` = plaintext; `80` — ключ `UdpCipher` из `lib/SpectateUdp.js`, алгоритм перенесён из laserjs). Живой сервер 28.12.2026 присылал `key = -1` (plaintext); шифрованный путь реализован, но на живом сервере не наблюдался.
+
+`24109 VisionUpdateMessage`: 6 VInt (`tick, inputAck, 0, 0, 1, 0`), бит-флаги (1-й true, 2-й/3-й false), `int32` длина + данные мира. `lib/SpectateUdp.js` разбирает обёртку; `lib/VisionState.js` ведёт статистику кадров/тиков и вызывает внешний декодер, если `lib/BattleProtocol` экспортирует `decodeVision|decodeWorld|visionState|decodeVisionData`.
+
+`14105 HomeLogicStopped` в ответ на `24106` уже отправляет `Client._packet`. TCP-сокет может быть закрыт сервером после перехода на UDP — просмотр продолжается по UDP. Выход — `14107 StopSpectate` при завершении по `--seconds`; при `24105` возвращается ошибка с `details.serverCode`.
+
+## Живая проверка (28.12.2026, v70.877)
+
+- `24700`: каналы `1,2,3` (пустые title/description). `24701` канал 1: `live:true`, игрок `#908JC09L8P`, `marker:0`.
+- `brawl-tv --channel 1 --seconds 4`: `20559` (2621 байт), `24112` (`155.212.214.233:3724`, session `c8be6482…`, `key=-1`), UDP active: `sent:69, received:67, visionUpdates:67, invalid:0`, тики `3→69`, размер кадров ~1135 байт, `stopped:"seconds"`, `tcpClosed` не мешает.
+- `spectate --tag '#2C2LUYQCVL' --seconds 3` (brawlTv=false): UDP `155.212.214.233:3724`, `visionUpdates:45`, тики `1171→1215`, `stopped:"seconds"`.
+- Первый live-прогон до исправления `14104` (9 байт без `ffffffff`): сервер закрывал TCP сразу после пакета; после добавления nullable byte array `20559`/`24112` пришли штатно.
+
+## Ограничения
+
+- Декодер данных мира `24109` (бит-поток компонентов v70) в этом модуле не реализован: `vision.decoded=false`, `entities=[]`, `world` содержит тик/транспорт/размер/`headHex`. Если другой агент добавит декодер в `BattleProtocol`, `VisionState` подхватит его автоматически; иначе нужен отдельный порт бит-стрима компонентов.
+- `--count > 1` не реализован (один зритель на аккаунт).
+- Внешние видеопотоки `24701 live:false` возвращают `stage:"external-stream"` без плеера.
+
+Тесты: `tests/brawl-tv.test.js`, `tests/brawltv.test.js` (golden hex `14104`, разбор `24112`/`24109`, локальный UDP-сокет сессии, mock-поток `spectate` с `24105`/`23456`).

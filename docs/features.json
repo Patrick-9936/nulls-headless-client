@@ -310,18 +310,18 @@
     },
     {
       "command": "brawl-tv",
-      "status": "native-recovered",
-      "experimental": true
+      "status": "live-verified",
+      "experimental": false
     },
     {
       "command": "brawl-tv-channels",
-      "status": "native-recovered",
-      "experimental": true
+      "status": "live-verified",
+      "experimental": false
     },
     {
       "command": "brawl-tv-next",
-      "status": "native-recovered",
-      "experimental": true
+      "status": "live-verified",
+      "experimental": false
     },
     {
       "command": "club-recommendations",
