@@ -205,3 +205,12 @@ So with the script's exact hello shape the server still rejects (same `error 11`
 | 195 | receiveMessage callback | type == 20108, payload ptr/len, JSON.parse → `Ka(ctx, api, C)` |
 | 198 `Dn` | hook installer | `{bindings, libg, libc, send}`, attaches `UGCBattles["MessageManager::receiveMessage"]` |
 | 607 `xl` / 608 `yl` | libwildcat release wrapper | finally calls `libwildcat.so!wildcat_release_blocking(err|NULL)` |
+
+## 10. Повторная проверка 29.12.2026
+
+`node Program.js script-check` и живой вход подтвердили: скрипт Wildcat не менялся
+(`0a2a3702…`, stamp `0x63621cde`, маркер `071823e5`, 610 funcs / 1875 atoms) — это тот же
+Dec-27 билд, resp/20108-логика без изменений, пересборка не требовалась. Эскалированные
+`20108`-челленджи (`readU32`, `NativeFunction`, `$armv8_armv7`, обфусцированный `eval`)
+генерируются сервером в JSON-пейлоаде независимо от скрипта. Детали:
+[SCRIPT-CHECK-2026-12-29.md](SCRIPT-CHECK-2026-12-29.md).
