@@ -108,6 +108,40 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 
 Fleet: `start`, `run` (на переднем плане), `status`, `stop`, `command`, `retry`, `pause`, `resume`. `--count 3 --first 1 --name-prefix Bot --concurrency 3 --club-tag '#TAG'`. Ограничение count 1–100, concurrency 1–20. Для сохранённых аккаунтов не удаляйте accounts JSON. Отдельный процесс с тем же аккаунтом блокируется.
 
+## Лицензия и автообновление
+
+```sh
+node tools/update-license.js --json              # статус без записи
+node tools/update-license.js --check             # 0 свежая, 1 устарела, 2 ошибка/зеркало недоступно
+node tools/update-license.js --write             # атомарно записать client-license.bin
+node tools/update-license.js --write --if-stale  # cron-режим: кэш Range, 0 при недоступном зеркале
+node tools/update-license.js --force --write     # игнорировать кэш и перечитать signing block
+sh tools/update-license.sh                       # лог .runtime/update-license.log
+```
+
+Зеркало по умолчанию — `latest.json` из `bs-apk-mirror` (raw.githubusercontent.com). Блок
+лицензии достаётся HTTP Range-запросами из APK Signing Block (`0x544e3713`), полный APK не
+скачивается. `--mirror URL` меняет зеркало, `--url URL` — прямой APK, `--timeout MS` —
+таймаут запроса, `--out FILE`/`--root DIR` — путь и корень проекта. Метаданные
+(`apk.sha256`, версия/сборка, размер/head/sha блока, `updatedAt`) лежат в
+`.runtime/license-meta.json`; совпадение sha с `latest.json` и файлом пропускает Range-чтение.
+Запись только атомарная (`tmp` + `rename`, режим `0600`). Недоступное зеркало в `--if-stale`
+даёт `status=offline` и код 0; в `--check` — код 2.
+
+Cron (Termux `crond`, ежедневно 04:00):
+
+```cron
+0 4 * * * /data/data/com.termux/files/home/nulls-tools/client/tools/update-license.sh
+```
+
+Вход (`login`/`create-account`) сам обновляет лицензию: до входа — если кэш отсутствует/
+не совпадает или блок невалиден; после `LoginFailed error=8/11` — принудительно из зеркала
+и один повтор входа. Логи: `[license] updated 696 B (sha …) from mirror` /
+`[license] update failed: …`. Отключается `"autoUpdateLicense": false` в `config.json`,
+флагом `--no-auto-license` или `NULLS_AUTO_UPDATE_LICENSE=0`; `--auto-update` включает явно.
+`NULLS_LICENSE_MIRROR` переопределяет зеркало, `NULLS_LICENSE_TIMEOUT_MS` — таймаут.
+Подробности: `README.md` → «Автообновление лицензии», `tests/license-update.test.js`.
+
 ## Рекомендованные клубы
 
 ```sh

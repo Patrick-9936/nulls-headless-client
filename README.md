@@ -222,6 +222,51 @@ node Program.js update --rollback
 
 Как обновить `config.json` и блок лицензии вручную: [`docs/APK-UPDATE.md`](docs/APK-UPDATE.md).
 
+## Автообновление лицензии
+
+Блок лицензии (`client-license.bin`, запись APK Signing Block `0x544e3713`) обновляется
+из зеркала [`bs-apk-mirror`](https://github.com/Patrick-9936/bs-apk-mirror) без скачивания
+APK целиком: читаются только `latest.json` и два HTTP Range-окна (ZIP EOCD + signing block).
+Метаданные последнего скачанного APK кэшируются в `.runtime/license-meta.json`
+(`apk.sha256`, версия/сборка, размер и sha блока, `updatedAt`); если sha из `latest.json`
+совпадает с кэшем и `client-license.bin` на диске не менялся, Range-запросы не делаются.
+
+```sh
+node tools/update-license.js --json              # проверить, ничего не писать
+node tools/update-license.js --check             # код 0 — свежая, 1 — устарела, 2 — ошибка
+node tools/update-license.js --write             # скачать и атомарно записать блок
+node tools/update-license.js --write --if-stale  # авто-режим: без лишних Range, 0 при недоступном зеркале
+node tools/update-license.js --timeout 10000 --mirror URL --url URL --force
+sh tools/update-license.sh                       # обёртка для cron с логом .runtime/update-license.log
+```
+
+Пример cron (Termux `crond`, ежедневно в 04:00):
+
+```cron
+0 4 * * * /data/data/com.termux/files/home/nulls-tools/client/tools/update-license.sh
+```
+
+`tools/update-license.sh` пишет сводку в `.runtime/update-license.log` (последние ~500 строк),
+возвращает 0 при свежей/обновлённой лицензии или недоступном зеркале и ненулевой код только
+при реальной ошибке. В `package.json` есть `npm run license:update`, `license:check`,
+`license:auto`, `license:auto:sh`.
+
+**Вход с автоподменой.** Для CLI-команд `login` и `create-account` перед подключением
+проверяется кэш: если метаданные отсутствуют/не совпадают с файлом или блок невалиден,
+лицензия обновляется до входа; если сервер отвечает `LoginFailed error=8/11` (блок не от
+этой сборки/устарел), клиент сам скачивает свежий блок, пишет его атомарно и **один раз**
+повторяет вход. В лог идёт `[license] updated 696 B (sha …) from mirror` или
+`[license] update failed: …`. Библиотечный `Client` и юнит-тесты сеть не трогают.
+
+Управление:
+
+- `config.json` → `"autoUpdateLicense": false` (или `--no-auto-license`, или
+  `NULLS_AUTO_UPDATE_LICENSE=0`) отключает автоподмену; `--auto-update` включает явно;
+- `NULLS_LICENSE_MIRROR` — другое зеркало `latest.json`, `NULLS_LICENSE_TIMEOUT_MS` /
+  `config.licenseUpdateTimeoutMs` / `--timeout` — таймаут запросов;
+- `--json` печатает один объект результата: `ok`, `status` (`fresh|updated|available|offline|error`),
+  `changed`, `wrote`, `cached`, `skippedNetwork`, `licence_size`, `licence_head`, `mirror`, `error`.
+
 ## Прокси
 
 ```sh

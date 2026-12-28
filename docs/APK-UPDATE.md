@@ -67,6 +67,13 @@ config.loginClientSeed = (config.apkSize ^ 4330295) | 0;
 - `utils/FingerprintProbe.js` — разбор ответа `status=7`: версия контента и
   `sha`, при сжатом fingerprint — `zlib.inflateSync`.
 - `utils/LibgInspector.js` — SPK-ключ и константы hello из `libg.so`.
+- `tools/update-license.js` → `utils/LicenseUpdater.js` — автообновление только блока
+  лицензии из зеркала `bs-apk-mirror` через HTTP Range: `--check`, `--write`,
+  `--if-stale`, `--json`, `--timeout`, кэш `.runtime/license-meta.json`, атомарная запись.
+  `tools/update-license.sh` — cron-обёртка с логом `.runtime/update-license.log`.
+  CLI `login`/`create-account` обновляет блок сам (до входа при устаревшем кэше и после
+  `LoginFailed error=8/11` с одним повтором); отключается `autoUpdateLicense: false`,
+  `--no-auto-license` или `NULLS_AUTO_UPDATE_LICENSE=0`. Подробнее — `docs/COMMANDS.md`.
 
 ## 4. Порядок обновления
 

@@ -5,6 +5,33 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Добавлено
+- **Автообновление лицензии для cron и входа**: `utils/LicenseUpdater.js` + `tools/update-license.js`
+  (`--write`, `--if-stale`, `--check`, `--json`, `--force`, `--timeout MS`, `--mirror URL`,
+  `--url URL`, `--out FILE`, `--root DIR`). Кэш метаданных `.runtime/license-meta.json` (`apk.sha256`,
+  версия/сборка, размер/head/sha блока, `updatedAt`): при совпадении sha с `latest.json` и файлом
+  Range-запросы к APK не выполняются. Запись `client-license.bin` атомарная (`tmp` + `rename`,
+  `0600`), 302-редиректы зеркала/APK поддерживаются, недоступное зеркало и таймаут возвращаются
+  как `status: offline` без исключения. Коды выхода `--check`: 0 свежая, 1 устарела, 2 ошибка;
+  `--if-stale` при недоступном зеркале — 0.
+- **Cron-обёртка** `tools/update-license.sh` (POSIX sh/Termux): `--write --if-stale`, лог
+  `.runtime/update-license.log` (ротация ~500 строк), пример `0 4 * * *` в `docs/COMMANDS.md` и
+  README («Автообновление лицензии»). npm-скрипты `license:check`, `license:auto`, `license:auto:sh`.
+- **Автоподмена лицензии при входе** (`lib/CLI.js`): для `login`/`create-account` перед подключением
+  обновляет блок, если кэш отсутствует/не совпадает с файлом или блок невалиден; на
+  `LoginFailed error=8/11` принудительно перечитывает блок из зеркала, пишет атомарно и один раз
+  повторяет вход. Логи `[license] updated N B (sha …) from mirror` / `[license] update failed: …`.
+  Флаг `config.autoUpdateLicense` (default `true` в `config.json`, только CLI), отключение —
+  `--no-auto-license` или `NULLS_AUTO_UPDATE_LICENSE=0`, зеркало — `NULLS_LICENSE_MIRROR`,
+  таймаут — `licenseUpdateTimeoutMs` / `NULLS_LICENSE_TIMEOUT_MS`. Библиотечный `Client` не изменён.
+- **Тесты** `tests/license-update.test.js`: синтетический APK/Signing Block, локальный HTTP-мок с
+  Range/302/503/таймаутом, проверка атомарной записи, кэша и staleness, коды выхода CLI,
+  `connectWithRecovery` (8/11, ошибка зеркала, отсутствие цикла, account-not-found).
+- `client-license.bin` обновлён до 696-байтного блока из `nb_70.877_release_27b91f81.apk`
+  (head `be722f11`); прежние 741/698/622 байт сервер отвергал с `error=8/11`.
+
 ## [0.5.0] — 2026-12-28
 
 ### Добавлено
