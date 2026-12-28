@@ -463,3 +463,95 @@ test('v70.877 live fixture decodes own character, entities, hp and movement even
   assert.equal(w2.entities.length, 6);
   assert.ok(w2.events.some((e) => e.type === 'move' && e.id === 1000001));
 });
+
+test('v70.877 fixture exposes players, tiles, items, attachments and mode metadata', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
+  const frames = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
+    o += 4 + len;
+  }
+  const w = V.decodeV70(frames[0].data, { tick: frames[0].tick, strictV70: true });
+  assert.equal(w.format, 'v70.877-full');
+  assert.equal(w.players.length, 6);
+  assert.equal(w.players[0].alive, true);
+  assert.equal(w.playerStatus.length, 6);
+  assert.equal(w.mode.modeId, 0);
+  assert.equal(w.mode.modeVal, 0);
+  assert.deepEqual(w.map.rect, [0, 16, 20, 32]);
+  assert.equal(w.map.tileFlagCount, 64);
+  assert.equal(w.refs.length, 10);
+  assert.equal(w.objects.length, 10);
+  assert.equal(w.items.length, 4);
+  assert.deepEqual(
+    w.items.map((i) => i.id),
+    [4000000, 4000001, 4000002, 4000003],
+  );
+  assert.ok(w.items.every((i) => i.classIndex === 3 && i.dataClass === 18));
+  assert.equal(w.own.brawlerIndex, 0);
+  assert.equal(w.own.brawlerName, 'ShotgunGirl');
+  assert.equal(w.own.catalogSkin, 0);
+  assert.equal(w.own.form, 0);
+  assert.deepEqual(w.own.attachments, []);
+  assert.ok(w.own.headerEnd > w.own.baseEnd);
+});
+
+test('v70 mode switch decodes mode-specific blocks from fdcd08', () => {
+  const write = (modeId, fn) => {
+    const bw = new BitWriter();
+    fn(bw);
+    return V.decodeModeV70(new V.BitReader(bw.finish()), { modeId });
+  };
+  assert.equal(write(0, (b) => b.vint(7, 4)).modeVal, 7);
+  const pair = write(0x11, (b) => {
+    b.pos(2, 3);
+    b.pos(10, 7);
+    b.pos(20, 7);
+    b.pos(30, 7);
+    b.pos(40, 7);
+  });
+  assert.equal(pair.modeVal, 2);
+  assert.deepEqual(pair.pairs, [
+    [10, 20],
+    [30, 40],
+  ]);
+  const duel = write(0x13, (b) => {
+    b.pos(3, 3);
+    b.pos(5, 3);
+  });
+  assert.deepEqual([duel.modeVal, duel.modeVal2], [3, 5]);
+  assert.equal(write(0x10, (b) => { b.pos(100, 13); b.pos(200, 13); }).modeVal2, 200);
+  assert.equal(write(0x38, (b) => { b.vint(4, 4); b.pos(0, 3); }).modeVal, 4);
+  assert.equal(write(0x22, (b) => b.pos(9, 4)).modeVal, 9);
+});
+
+test('v70 trimmed live frame on a second GemGrab map uses tile-bit scan fallback', () => {
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-gemgrab-alt.bin'));
+  const len = raw.readUInt32BE(0);
+  const update = P.vision(raw.subarray(4, 4 + len));
+  assert.equal(update.tick, 96);
+  const world = V.decode(update.data, { tick: update.tick });
+  assert.equal(world.decoded, true);
+  assert.equal(world.format, 'v70.877-full');
+  assert.equal(world.map.tileFlagsUnknown, true);
+  assert.equal(world.map.tileFlagCount, 155);
+  assert.deepEqual(world.map.rect, [0, 16, 20, 32]);
+  assert.equal(world.characters.length, 6);
+  assert.equal(world.items.length, 2);
+  assert.deepEqual(
+    world.characters.map((c) => c.ownerIndex),
+    [0, 1, 2, 19, 20, 21],
+  );
+  assert.equal(world.own.x, 2550);
+  assert.equal(world.own.y, 9750);
+  assert.equal(world.own.hp, 7800);
+  assert.equal(world.own.brawlerName, 'ShotgunGirl');
+  assert.equal(world.characters[1].dataRef, 17);
+  assert.equal(world.characters[1].hp, 6600);
+  assert.equal(world.characters[2].hp, 7200);
+});

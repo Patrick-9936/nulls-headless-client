@@ -91,3 +91,64 @@ HP 7800/7800 у своего, 7000/7000, 11400/11400 и т.д.; события `
   `entities` попадают только персонажи, projectiles отражаются в `objectCount/refs`.
 - `helloModificationIds` в `config.json` остаётся строковым артефактом; `NullsLicense`
   игнорирует не-массив и отправляет `[]` (на логин с 741 не влияло).
+
+## Расширение декодера v70.877 (28.12.2026, второй проход)
+
+Обновлён `lib/BattleVision.js` (`decodeV70`, `decodeModeV70`, `findTileCountV70`):
+
+- **Игроки**: блоки `fde688`/`1026acc` разобраны полностью, включая статус-компонент
+  `f9a3a0`, `0x155..0x171`, list DataReference, attachments `0x20c/0x20d`; поддержан
+  опциональный mode-gated `0x15b/0x15c` и `0x147/0x148` (флаг `meta.featurePlayer2b`).
+- **Персонажи**: к базе `fa59e0/fdbaf8` добавлен разбор skin DataRef, `x/y/z`,
+  `ownerIndex` (`player = owner&15`, `team = owner>>4`), `dimension`, `fade`,
+  attachments `0x20c/0x20d`, списка скиллов `0x2f/0x30` (когда скиллов 0),
+  `form` (`0x50`) и `flag55` (`0x55`), плюс каталог `data/brawlers.json`
+  (`brawlerIndex`, `brawlerName`, `catalogSkin`). `hp/maxHp` по-прежнему
+  подтверждаются парой `positiveVInt(5)` по `maxHp = 2*Hitpoints`.
+- **Объекты**: `refs/objects` теперь включают классы 0..3 с правильными префиксами
+  id (`1000000/2000000/3000000/4000000`); `items`, `projectiles`, `areaEffects`
+  выделены отдельными списками. Тела не-персонажей (Projectile/Area/Item
+  decoders `fefb84/f9a6c4/feb878`) пока не разбираются побитово — они
+  перечисляются по объектному списку.
+- **Карта и эффекты**: `fdde68` читает оба флага каждой плитки (разрушение/блок
+  снарядов) и возвращает координаты `{x,y,type}`; `fde05c`, список `0x139`,
+  `fde504` (эффекты: 2×positiveInt, intValue6, bool, DataRef) исправлены под
+  реальные reader-методы vtable `0x1441708`. Для карт без локальной сетки
+  (есть только `data/map-343.json`) добавлен fallback `findTileCountV70`:
+  подбор числа битов плиток по строгому валидатору объектного списка и
+  базового заголовка первого персонажа (`map.tileFlagsUnknown:true`).
+- **Режимы**: `fdcd08` реализован для веток mode id: `0/0x21/0x2e/0x41/0x5a`
+  (GemGrab и др., `positiveVInt4 0x12b`), `0x11/0x33`, `0x13`, `0x38`,
+  `0x4b/0x56`, `6/0x43/0x48/0x22`, `9/0x4e`, `0x10`, `0x15/0x1a`,
+  `0x2f/0x36`, `0x51`, `0x48`, `0x1d`, `0x24`. `fdeecc` учитывает
+  mode-зависимые ширины `0x193/0x194/0x197/0x198/0x1bb` (включая `0xe=19`,
+  `0xf=27`, `0x22`, `0x24`, `0x48/0x4e`). Неизвестные режимы можно дополнить
+  через `meta.flags.modeBlock`/`meta.modeId`.
+
+### Живая проверка 28.12.2026
+
+- `tools/battle-capture.js --account accounts/live-050.json --mode room --listen 5`
+  (friend room, 100 кадров 24109, tick 96..195, `flag1=false`): все **100/100**
+  кадров декодированы `V.decode()`, 6 персонажей, `own` координаты
+  `2550/9750`, HP `7800/7800`, `brawlerName=ShotgunGirl`; 6 игроков
+  (`ownerIndex 0,1,2,19,20,21`), у персонажа #2 `dataRef=17`, HP 6600;
+  на этой карте 2 item-объекта (`4000000,4000001`), 155 битов плиток
+  определены fallback-сканом (`tileFlagsUnknown:true`), 53 события `move`.
+  Один кадр сохранён как `tests/fixtures/vision-v70-gemgrab-alt.bin`.
+- `brawl-tv --channel 1 --seconds 4` (2 сессии, 134 кадра, Showdown 10 игроков,
+  `flag1=true`): заголовок, 10 блоков игроков и прямоугольник карты
+  `[0,0,24,31]` разбираются, но объектный список в этих кадрах не найден ни
+  прямым разбором, ни сканом `findTileCountV70` — Brawl TV поток требует
+  отдельного разбора (вероятно, spectator/delta-схема или сжатие); это
+  остаётся открытым пунктом.
+
+### Ограничения после второго прохода
+
+- Тела Projectile/AreaEffect/Item не декодируются побитово (только метаданные
+  объекта: classIndex/dataRef/instance/id).
+- Полные поля `Character::decode` после `0x55` (скиллы с ненулевым count,
+  углы/state-компоненты, зависящие от таблиц героев) не разбираются; `hp/maxHp`
+  находятся сканом, `form`/`flag55` — только при нулевом списке скиллов.
+- Для карт кроме `Gemgrab_36` нет сеток/свойств плиток; fallback определяет
+  только число битов плиток, сами флаги плиток недоступны (`tileFlagsUnknown`).
+- Brawl TV / spectator кадры (10 игроков, `flag1=true`) не декодируются.
