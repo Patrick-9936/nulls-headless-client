@@ -5,9 +5,21 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
-## [Unreleased]
+## [0.5.1] — 2026-12-28
 
 ### Добавлено
+- **Эмуляция эскалированного `20108`**: песочница понимает `$armv8_armv7(a, b)` (выбор арки: ARM64 → `a`,
+  ARMv7 → `b`), `NativeFunction(ptr, ret, args)` с мини-эмулятором ARM64 leaf-функций по реальным
+  байтам `data/libg.so` (MOVZ/MOVN/MOVK, ADD/SUB, logical shifted register, MADD/MSUB, RET), а также
+  `Process`, `Module`, `Memory`, `Interceptor`, `NativeCallback`, `NativePointer`, `$bindings`.
+  Обфусцированные `eval`-челленджи (`libg.base.readU32()`, `NativeFunction(base.add(0xbc050c), ...)`)
+  отвечаются корректно; фикстуры в `tests/fixtures/challenge-20108-escalated.json`.
+- **Полный декодер `24109` v70.877**: произвольные карты без `map-343.json` (подбор разрядности
+  прямоугольника и проверка tile-битов), `own`-фолбэк при отсутствии объекта, `superCharge`,
+  `overcharge`, `chargeType`, `playerAlive`, `heroIndex`, `form`, `flag55`, `items`/`projectiles`/
+  `areaEffects` с кандидатными базами, режимы GemGrab/Showdown/BrawlBall/HotZone/Knockout/Heist/
+  Bounty/Siege/Duels и др. Live `play --seconds 10`: 187/187 кадров, `own` жив, координаты
+  сменились `(2550,9750) → (2710,9747)`, контроллер `moves: 22`, `attacks: 30`.
 - **Автообновление лицензии для cron и входа**: `utils/LicenseUpdater.js` + `tools/update-license.js`
   (`--write`, `--if-stale`, `--check`, `--json`, `--force`, `--timeout MS`, `--mirror URL`,
   `--url URL`, `--out FILE`, `--root DIR`). Кэш метаданных `.runtime/license-meta.json` (`apk.sha256`,
@@ -31,6 +43,12 @@
   `connectWithRecovery` (8/11, ошибка зеркала, отсутствие цикла, account-not-found).
 - `client-license.bin` обновлён до 696-байтного блока из `nb_70.877_release_27b91f81.apk`
   (head `be722f11`); прежние 741/698/622 байт сервер отвергал с `error=8/11`.
+
+### Известные ограничения
+- Полные битовые тела Projectile/AreaEffect/Item и хвост Character (hero-table-зависимые ветки,
+  скиллы/патроны) пока эвристические (`bodyDecoded:false`) — нужны игровые таблицы по `dataRef`.
+- Кадры Brawl TV (`flag1=true`, 10 игроков): заголовок/игроки/прямоугольник разбираются, список
+  объектов в этом layout не найден.
 
 ## [0.5.0] — 2026-12-28
 
