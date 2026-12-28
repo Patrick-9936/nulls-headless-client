@@ -5,6 +5,42 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [0.5.0] — 2026-12-28
+
+### Добавлено
+- **Brawl TV и спектейт end-to-end**: `brawl-tv-channels`, `brawl-tv-next`, `brawl-tv --channel N --seconds N`,
+  `spectate --tag '#TAG' [--brawl-tv] [--seconds N]`. `14104 StartSpectateMessage` v70.877 несёт третий
+  nullable byte-array (Brawl TV передаёт `null`), после `20559`/`24112` клиент держит UDP-сессию
+  (`10555` каждые 50 мс) и принимает `24109 VisionUpdate`; `24105 SpectateFailed` и `23456 BattleEnd`
+  обрабатываются. `lib/Spectate.js`, `lib/SpectateUdp.js`, `lib/VisionState.js`, `lib/BrawlTV.js`.
+- **UDP-бои v70.877**: полный разбор `ClientInput` (`10555`) по `libg` — `x/y` signed15, `emoteIndex`
+  5 бит, типы `attack/super/move/stop/gadget/emote/spray/hypercharge` и tail'ы для move/spray/VInt3;
+  хелперы `move/moveBy/stop/attack/attackAngle/super/superAngle/gadget/emote/spray/hypercharge/overcharge`
+  в `BattleSession`, очередь неподтверждённых инпутов по `handledInputs`.
+- **Шифрование UDP**: `UdpCipher` (XSalsa20-Poly1305, 80 байт ключа из `24112`: key32 + in/out nonce,
+  4-байтный LE tag) портирован из `justflyne/laserjs` (MIT); пустой ключ (`-1`) — plaintext-путь.
+- **Декодер `24109 VisionUpdate` v70.877**: `lib/BattleVision.js` (`decodeV70` + запасной legacy-декодер
+  по BSA-V70) — свой персонаж, игроки, сущности (id, ownerIndex/team, x/y/z, hp/maxHp, alive), события
+  `move/damage/heal/death/revive/spawn/despawn`. Проверено на 320 живых кадрах.
+- **Автономный игрок**: `node Program.js play --account <file> [--seconds N] [--matchmake] [--waypoint x,y]
+  [--gadget] [--emote N] [--hypercharge] [--spray N] [--blind]` — контроллер движения/атаки/супера
+  (`lib/BattleController.js`, `lib/Play.js`); связка с актуальной `24112`-сессией.
+- **Песочница `20108 executeCode`**: отдельный `worker_threads` + `node:vm` (таймаут 1 с / kill 2 с,
+  лимит кучи 48 МБ, без `require`/`process`/`Buffer`/`WebAssembly`); форма `api = {bindings, libg, libc, send}`;
+  `api.libg.base.readU32/readU16/readU8/readS32/readPointer` читают `data/libg.so`; лог и алерт
+  `[challenge] NON-ARITHMETIC CODE` на любой не-арифметический код.
+- Документация: `docs/CHALLENGE-20108.md`, `docs/BATTLE-LIVE.md`, обновлены `docs/BATTLE_UDP.md`,
+  `docs/BRAWL_TV.md`, `docs/COMMANDS.md`, `docs/features.json`.
+
+### Исправлено
+- `client-license.bin` — 741-байтный блок (698/622 байт сервер отвергает: `error=8`/`error=11`).
+- `brawl-tv*` больше не скрыты за `--experimental`; `CLI.js` корректно закрывает клиент после просмотра.
+
+### Известные ограничения
+- Декодер v70.877 покрывает режим 0 (GemGrab) и тела Character; Projectile/Item и остальные режимы/карты пока нет.
+- `play` на живом матче не перепроверен после эскалации `20108` (`libg.base.readU32`) и серии `error=11`.
+- Шифрованный UDP-путь реализован, но live Nulls пока отдаёт пустой ключ.
+
 ## [0.4.6] — 2026-12-28
 
 ### Исправлено
