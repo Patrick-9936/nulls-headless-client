@@ -555,3 +555,35 @@ test('v70 trimmed live frame on a second GemGrab map uses tile-bit scan fallback
   assert.equal(world.characters[1].hp, 6600);
   assert.equal(world.characters[2].hp, 7200);
 });
+
+test('v70 non-character base reader parses projectile position/owner and character player state', () => {
+  const bw = new BitWriter();
+  bw.pos(1234, 16);
+  bw.pos(2345, 16);
+  bw.oftenZero(7, 4);
+  bw.vint(1, 3);
+  bw.pos(0, 2);
+  bw.bool(false);
+  bw.bool(false);
+  bw.bool(false);
+  const base = V.parseNonCharBase(Buffer.from(bw.finish()), 0, 1, 21, 33);
+  assert.equal(base.x, 1234);
+  assert.equal(base.y, 2345);
+  assert.equal(base.z, 7);
+  assert.equal(base.ownerIndex, 1);
+  assert.equal(base.dimension, 0);
+  assert.equal(base.fade, 0);
+  assert.equal(base.grid, false);
+
+  const fs = require('node:fs'),
+    path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
+  const len = raw.readUInt32BE(0);
+  const update = P.vision(raw.subarray(4, 4 + len));
+  const world = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  for (const c of world.characters) {
+    assert.equal(c.playerAlive, true);
+    assert.equal(typeof c.superCharge, 'number');
+    assert.equal(typeof c.overcharge, 'number');
+  }
+});

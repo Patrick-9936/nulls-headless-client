@@ -152,3 +152,44 @@ HP 7800/7800 у своего, 7000/7000, 11400/11400 и т.д.; события `
 - Для карт кроме `Gemgrab_36` нет сеток/свойств плиток; fallback определяет
   только число битов плиток, сами флаги плиток недоступны (`tileFlagsUnknown`).
 - Brawl TV / spectator кадры (10 игроков, `flag1=true`) не декодируются.
+
+## Второй follow-up (28.12.2026): generic map, live play fix
+
+- **Карта без map-*.json**: `decodeV70` больше не требует сетку `map-343.json`.
+  `probeRectV70` перебирает категории ширины (5/6, 6/6, 7/7 бит), а для
+  неизвестной карты `findTileCountV70`/`validatePostAt` подбирает число
+  битов плиток по строгому валидатору: объектный список, количество
+  персонажей, `baseCandidate` с owner 0 и второй персонаж. В `world.map`
+  возвращаются `width/height/rowWidth/rect/tileFlagCount/tileFlagsUnknown`,
+  `tileFlagsUnknown:true` для карт без сетки.
+- **Валидатор карты** усилен: допускается 1..12 персонажей (в бою игроки
+  могут исчезать на респауне), проверяются dataRef/ids/base-заголовки и
+  owner; это исправило ложные срабатывания на кадрах с 3/6 персонажами.
+- **Свой персонаж**: если объект `ownId` пропал (смерть/респаун/конец боя),
+  `own` синтезируется из предыдущего кадра как `alive:false, hp:0`, а не
+  роняет декодирование.
+- **Состояние персонажа**: к сущностям персонажей привязаны `superCharge`,
+  `overcharge`, `chargeType`, `playerAlive`, `heroIndex` из блока игрока;
+  `form`/`flag55` из базового префикса.
+- **Не-персонажи**: добавлен `parseNonCharBase` (x/y/z, owner/team/player,
+  dimension/fade, attachments, навыки) и best-effort сканирование
+  `objects[].bases`; поля позиции у `items/projectiles/areaEffects`
+  заполняются по кандидатам (для карт без точного разбора тел — эвристика,
+  `bodyDecoded:false`). Экспортирован `parseNonCharBase`.
+- **Живая проверка play**: `node Program.js play --account accounts/live-050.json
+  --seconds 10` — `battleStarted:true`, 187/187 кадров декодированы,
+  `worldDecoded:true`, `worldError:null`, `own` 2550,9750 → 2710,9747 HP 7800
+  alive true, 6 сущностей; контроллер: 22 move, 30 attack, 0 supers.
+  Захваченные кадры (через preload-хук) подтверждают отсутствие падений на
+  карте без map-343.
+- **Ограничения**: битовые тела Projectile/AreaEffect/Item (`fefb84/f9a6c4/
+  feb878`) полностью не разобраны (зависят от таблиц данных); позиции
+  не-персонажей — best-effort. Хвост `Character::decode` после `0x55`
+  (таблицы героев, ненулевые скиллы, углы) всё ещё не разобран. Brawl TV
+  (`flag1=true`, 10 игроков) по-прежнему не проходит object-list: в
+  `fdf1bc`-схеме объектный список отсутствует/сдвинут, нужен отдельный
+  разбор spectator-ветки.
+- **Попытка live spectate/Brawl TV после play**: `brawl-tv --channel 2 --seconds 5`
+  отклонена на логине (`login rejected silently`, IP/integrity gate), поэтому
+  свежий spectator-прогон в этом проходе не получен; старые Brawl TV дампы
+  (`flag1=true`) остаются не декодированными по object-list (см. выше).
