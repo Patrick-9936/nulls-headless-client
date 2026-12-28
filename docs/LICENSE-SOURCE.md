@@ -16,14 +16,16 @@ No cheap per-client HTTP shortcut was found.
   `0x544e3713` block is minted server-side per full GET and only appears near
   the end of the stream (inside the APK Signing Block, around byte
   `1357688234`), so there is no way to read only the tail from `tempweb`.
-- The block cannot be derived or minted client-side: the 692 opaque bytes are
-  high-entropy (header ~5.5, field A ~7.0, field B ~7.5 bits/byte), only the
-  two length fields match between downloads, and both fields are authenticated
-  by the server (a single byte flip in either field gives
-  `LoginFailed error=8`). No generator, key or `0x544e3713` constant exists in
-  `libg.so` (22.4 MB) or `libwildcat.so` (10.7 MB, extracted from the APK).
-  The Wildcat script only reads the block from `base.apk` and forwards it to
-  `NTTitan` (`setLicense`), it does not create or transform it.
+- The block cannot be derived or minted client-side. The 692 non-length bytes
+  look uniformly random (only the two length fields match between downloads),
+  and the whole block is authenticated by the server (a single byte flip in
+  either field gives `LoginFailed error=8`). No generator, key or `0x544e3713`
+  constant exists in `libg.so` (22.4 MB) or `libwildcat.so` (10.7 MB,
+  extracted from the APK). The Wildcat script reads the block from `base.apk`,
+  decrypts **field A only** as a NaCl-style box (`clientData` JSON, see
+  «Field A is client-readable» below) and forwards the raw block to
+  `NTTitan`/`setLicense`; it never creates or re-signs the block. Field B is a
+  server-private authenticator and cannot be opened or forged offline.
 
 The only workable way to get per-client genuine blocks is a **private pool of
 reusable genuine blocks**, replenished by full APK downloads (each full GET
@@ -114,3 +116,104 @@ generated). Never download the full APK from the phone just for one block.
    revocation/flag signal: mark it burned, lease the next block, and replenish.
    A pool of 3 genuine blocks is enough to start rotation immediately; schedule
    replenishment before sharing the same block across many accounts.
+
+## Field layout decoded (2026-12-29, offline)
+
+The 696-byte block of 70.877 is `60 + len1 + len2` with `len1 = 195`,
+`len2 = 441`, but only the two `u16LE` lengths are plaintext:
+
+| region | offset | size | content |
+| --- | --- | --- | --- |
+| ephemeral public key | `0..31` | 32 | fresh random X25519-style public key per download |
+| nonce | `32..55` | 24 | fresh random nonce per download |
+| `len1` | `56..57` | 2 | `195` (little-endian), authenticated |
+| field A | `58..252` | `len1` | box ciphertext: 16-byte tag + 179-byte JSON |
+| `len2` | `253..254` | 2 | `441` (little-endian), authenticated |
+| field B | `255..695` | `len2` | server-private token/authenticator (opaque) |
+
+**Field A is client-readable.** The Wildcat script (`lib/resp/script.new.json`,
+fn 116/117/118) opens it as `nacl.box.open(fieldA, nonce, epk, sk)` with the
+static 32-byte secret key compiled into fn 118:
+
+```
+98c9eb3696cffdef1a8fabaeed082c7d10fc5576d206d5ac0c9c41e0f0adb2ed
+```
+
+The matching client public key is
+`981161cfede4146b9db487063b683c10ce6925ea3a8b91918a8dd2f0740f0254`.
+Note: the script's bundled NaCl implementation is **not** byte-compatible with
+`tweetnacl` (`tweetnacl.box.open` with the same key returns `null`); run the
+script's own fn 118/116 through `lib/resp/fast_vm_sym2.js` (AOT engine) to
+decrypt. Decrypted `clientData` for all available genuine samples:
+
+| block | len | `licenseIssueTime` (UTC, = mint/download time) | `licenseIssuer` | `acceptLanguage` | `serverPublicKey` (first 12 hex) |
+| --- | --- | --- | --- | --- | --- |
+| `35183bb4…` | 696 | 2026-12-28 12:36:12.404 | `cf-main` | null | `a7bc88bccae1` |
+| `18f4013e…` | 696 | 2026-12-28 20:13:58.896 | `cf-main` | null | `40550ce82af1` |
+| `4aae76c2…` | 696 | 2026-12-28 21:19:20.077 | `cf-main` | null | `548c4715ce8d` |
+| `4b8a690f…` (698) | 698 | 2026-12-27 10:46:23.984 | `cf-main` | null | `b6adef3199ea` |
+| `600d6de7…` (741) | 741 | 2026-12-19 17:36:04.048 | `cf-main` | `ru-KZ,…` | `77279c2ed8e3` |
+| `a44cf06b…` (622) | 622 | 2026-12-07 11:19:53.921 | `cf-main` | null (+`allowUnsignedMods:true`) | `282aee9eda84` |
+| `5c1b7f28…` (599) | 599 | 2026-11-23 12:48:27.364 | `cf-main` | null | `1dda4ce791f5` |
+| `ad59a23c…` (598) | 598 | 2026-11-23 09:55:35.005 | `cf-main` | null | `5e68a0cbd35d` |
+| `f0cd043a…` (808) | 808 | 2026-12-14 21:39:25.161 | `cf-main` | `ru-UA,…` | `c0c859a7828e` |
+
+JSON keys: `version: 1`, `licenseIssueTime`, `licenseIssuer` (`cf-main`),
+`acceptLanguage` (null or request header copy), `serverPublicKey` (fresh random
+32-byte hex per download). `len1 - 16` equals the exact JSON byte length in all
+samples. Old formats differ only in `len1`/`len2` (`698: 195+443`,
+`599: 195+344`, `598: 195+343`, `622: 220+342`, `741: 240+441`,
+`808: 294+454`); same key, same JSON shape.
+
+**Why it still cannot be forged.** Field A is only the client-facing half of
+the block (it lets the Wildcat script read `serverPublicKey` and
+`allowUnsignedMods`). The raw 696-byte block is what the Node client sends in
+`ClientHello`, and the server authenticates it: the Node client never parses
+field A, yet a 1-byte flip in field A or field B both produce
+`LoginFailed error=8`. Field B did not open with the client key in any tested
+layout (NaCl box with `[epk32][nonce24][ct]`, header nonce, sealed-box nonce
+`blake2b(epk‖pk, 24)`, script's custom NaCl) and no Ed25519 signature over the
+obvious message/signature slices verified with `clientData.serverPublicKey`.
+Field B is therefore a server-private sealed token/MAC binding the whole block
+(most likely minted and checked by the `cf-main` Cloudflare Worker and the game
+backend). Re-encrypting field A with the script's own NaCl is possible offline,
+but any new/changed block still fails the server's field B check, so it does
+not yield a usable block.
+
+**Residual unknowns (honest limits):** exact field B scheme (symmetric AEAD /
+box to a server key / signature + payload) is not observable without the
+server key; whether `serverPublicKey` must match a server-side session record
+or is bound into field B is unproven; server revocation/abuse policy per block
+(account/IP reuse thresholds) is unknown, so treat burn as permanent.
+
+## Offline pool helper (`tools/license-pool.js`)
+
+`tools/license-pool.js` manages the private pool locally (no network code,
+no live endpoint):
+
+- storage: `<pool>/licenses/<sha256>.bin` (mode `0600`, exact bytes) and
+  `<pool>/meta.json` (`schema: 1`, status `available|leased|burned|revoked`,
+  `source`, `version`, `apkSize`, lease fields, bounded `history`);
+- `add --file FILE | --apk APK` — validate exact `60+len1+len2` layout, dedupe
+  by SHA-256, extract `0x544e3713` from a local APK by seeking only the ZIP
+  tail/signing block (never reads the 1.36 GB body into memory); a duplicate of
+  a burned/revoked block stays burned/revoked;
+- `list [--status S]`, `status`, `verify` — inspect counts/files; `verify`
+  reports missing, tampered, layout-mismatched and orphan blobs;
+- `lease [--to NAME] [--ttl SEC] [--out FILE]` — lock-protected atomic claim
+  (`.lock` with stale timeout), LRU rotation (never-leased first, then least
+  recently leased), TTL expiry reaps back to `available`; `--out` writes the
+  leased copy with mode `0600`;
+- `release`, `revoke`, `burn` — `release` returns a lease; `burn` marks a
+  server-rejected block (`LoginFailed error=8/11`) and `revoke` retires an old
+  format; neither is ever leased again.
+
+Default pool path is `<root>/.runtime/license-pool` (override `--pool DIR` or
+`NULLS_LICENSE_POOL`). Tests: `tests/license-pool.test.js` (local synthetic
+blocks/APKs, parallel lease race, TTL reap, verify failures; no network).
+
+Initial genuine pool to seed (3 × 696 B): `35183bb4…` (local sidecar),
+`18f4013e…` (bs-apk-mirror Release `v70.877` asset, Range-extractable),
+`4aae76c2…` (nb-fresh Release `v70.877` asset, Range-extractable). Replenish
+cost stays as in «Recommended pool architecture»: one full 1.36 GB GET per new
+block; GitHub Release Range reads only fetch an already-produced run's block.
