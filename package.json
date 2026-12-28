@@ -27,7 +27,7 @@
   },
   "scripts": {
     "start": "node Program.js help",
-    "check": "node --check Program.js && node --check TUI.js && node --check lib/Client.js && node --check lib/CLI.js && node --check lib/i18n.js && node --check lib/Connect.js && node --check lib/Fleet.js && node --check tools/fleet.js && node --check tools/connect.js && node --check tools/i18n-check.js && node Program.js info && node tools/i18n-check.js && node --check tools/candidates.js && node --check tools/proxy-watch.js && node --check lib/ProxySources.js && node --check tools/test-session.js && node --check utils/LicenseUpdater.js && node --check tools/update-license.js",
+    "check": "node --check Program.js && node --check TUI.js && node --check lib/Client.js && node --check lib/CLI.js && node --check lib/i18n.js && node --check lib/Connect.js && node --check lib/Fleet.js && node --check tools/fleet.js && node --check tools/connect.js && node --check tools/i18n-check.js && node Program.js info && node tools/i18n-check.js && node --check tools/candidates.js && node --check tools/proxy-watch.js && node --check lib/ProxySources.js && node --check tools/test-session.js && node --check utils/LicenseUpdater.js && node --check tools/update-license.js && node --check utils/LicenseMint.js && node --check tools/mint-license.js",
     "lint": "eslint .",
     "lint:eslint": "eslint .",
     "format": "prettier --write .",
@@ -43,7 +43,8 @@
     "license:update": "node tools/update-license.js",
     "license:check": "node tools/update-license.js --check",
     "license:auto": "node tools/update-license.js --write --if-stale",
-    "license:auto:sh": "sh tools/update-license.sh"
+    "license:auto:sh": "sh tools/update-license.sh",
+    "license:mint": "node tools/mint-license.js"
   },
   "dependencies": {
     "blakejs": "^1.2.1",

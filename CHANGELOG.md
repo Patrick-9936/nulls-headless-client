@@ -5,6 +5,35 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Добавлено
+- **Экспериментальный минтинг уникальной лицензии**: `utils/LicenseMint.js` +
+  `tools/mint-license.js` (npm `license:mint`). Разобрана раскладка блока `0x544e3713`:
+  56 opaque-байт заголовка, `uint16LE len1` по +56, поле A (`len1`), `uint16LE len2` по
+  `58+len1`, поле B (`len2`); итого `60 + len1 + len2` (70.877: 195+441=696; старые
+  622/741/698/723/597/595 раскладываются так же). Минт: `--in/--out/--count/--bytes/
+  --seed/--deterministic/--per-account/--apk/--verify/--dry-run/--json`; флипы только в
+  opaque-областях, детерминированный per-account блок в `.runtime/licenses/<account-key>.bin`
+  (reuse, пересчёт при смене base), APK-вариант патчит signing block in-place без чтения
+  всего 1.36 ГБ APK. `utils/NullsLicense.js` экспортирует `validateLicenseBuffer`.
+- **Интеграция в CLI (выключена по умолчанию)**: `config.mintLicense`/`uniqueLicense`,
+  `--mint-license`/`--no-mint-license`, `--mint-license-bytes`, `NULLS_MINT_LICENSE`.
+  `prepareMintedLicense` создаёт/переиспользует per-account блок и подставляет
+  `clientLicensePath` в сессионный конфиг; при неподдерживаемой раскладке — предупреждение
+  и откат на общий блок. `lib/Args.js` знает новые булевы флаги.
+- **Тесты** `tests/license-mint.test.js`: раскладка, детерминизм/уникальность, CLI roundtrip
+  и коды выхода, `--dry-run/--count/--deterministic`, per-account reuse и смена base,
+  CLI-хелперы и сессионный конфиг с `NullsLicense.apply`, APK-вариант на синтетическом
+  signing block.
+- **Документация** `docs/APK-UPDATE.md` («Уникальная лицензия / nb-mint»): источники
+  `Patrick-9936/bs-apk-mirror` и `Patrick-9936/nb-fresh`, ежедневная смена SHA-256 APK при
+  неизменном размере, три скачивания 70.877 — различается только запись `0x544e3713`
+  (692 из 696 байт случайны, совпадают только длины 195/441), живая проверка 2026-12-29:
+  флип байта 61 и байта 695 → `LoginFailed error=8`, подлинный свежий блок из `nb-fresh`
+  → `LoginOk (0:281379512)`. Вывод: сервер аутентифицирует лицензию, бит-флип не проходит
+  вход; инструмент оставлен выключенным, общий подлинный блок сервер принимает.
+
 ## [0.5.1] — 2026-12-28
 
 ### Добавлено

@@ -13,18 +13,12 @@ function detectMemoryClass() {
   }
 }
 
-function apply(config, root) {
-  const file = path.resolve(root, config.clientLicensePath || 'client-license.bin');
-  let license;
-  try {
-    license = fs.readFileSync(file);
-  } catch (error) {
-    throw fromFilesystem(error, { file });
-  }
+// Structural check shared by apply() and tools/mint-license.js --verify.
+function validateLicenseBuffer(license, file = '<buffer>') {
   // Неверный блок — LICENSE_INVALID. В details только размеры, не содержимое.
-  if (license.length < 58) {
+  if (!Buffer.isBuffer(license) || license.length < 58) {
     throw new AppError(codes.LICENSE_INVALID, 'Invalid installed Nulls APK license block', {
-      details: { file, expected: 58, actual: license.length, reason: 'too-short' },
+      details: { file, expected: 58, actual: Buffer.isBuffer(license) ? license.length : 0, reason: 'too-short' },
     });
   }
   const declared = license.readUInt16LE(56);
@@ -33,6 +27,18 @@ function apply(config, root) {
       details: { file, expected: license.length - 58, actual: declared, reason: 'tail-out-of-range' },
     });
   }
+  return { declared };
+}
+
+function apply(config, root) {
+  const file = path.resolve(root, config.clientLicensePath || 'client-license.bin');
+  let license;
+  try {
+    license = fs.readFileSync(file);
+  } catch (error) {
+    throw fromFilesystem(error, { file });
+  }
+  validateLicenseBuffer(license, file);
   if (!Number.isSafeInteger(config.apkSize) || config.apkSize <= 0) {
     throw new AppError(codes.INVALID_CONFIG, 'Nulls APK size is required', {
       details: { field: 'apkSize', file },
@@ -58,4 +64,4 @@ function apply(config, root) {
   return config;
 }
 
-module.exports = { apply };
+module.exports = { apply, validateLicenseBuffer };
