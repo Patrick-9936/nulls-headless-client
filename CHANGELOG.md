@@ -8,6 +8,8 @@
 ## [0.5.3] — 2026-12-29
 
 ### Добавлено
+- **`--license-pool` для всех команд** (`lib/CLI.js`): пул применяется не только к `login`/`create-account`, но и к `create-room`/`join-room`/`play`/`brawl-tv` и остальным — раньше они уходили с общим `client-license.bin`.
+- **Проверка 29.12 на живом сервере**: общий публичный блок `35183bb4…` сервер отвергает `LoginFailed error=8`; свежий блок из приватного `nb-fresh` (`55ffa8e1…`, `--license-pool`) входит `LoginOk`. `create-room` с пуловым блоком получает ответ сервера (`24129`/`24124`: «You are already in a team» — аккаунт `live-050` завис в команде с прошлых попыток; `leave-room` вернул `24125 confirmed`, но `create-room` всё ещё видит команду — открытый вопрос).
 - **Клиент приватного пула лицензий** (`utils/LicensePoolClient.js`,
   `tools/license-pool-fetch.js`, npm `license:pool:fetch`/`license:pool:lease`):
   три источника — GitHub contents API приватного `Patrick-9936/nb-fresh`
