@@ -169,18 +169,23 @@ node tools/fleet.js command --bot 1 --action leave-room
 hypercharge/overcharge` и хранит очередь неподтверждённых инпутов по `handledInputs`.
 
 ```sh
-node Program.js play --account accounts/bot.json --seconds 20 --matchmake
-node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 --gadget --emote 1 --hypercharge
+node Program.js play --account accounts/bot.json --seconds 20 --matchmake --license-pool
+node Program.js play --account accounts/bot.json --seconds 15 --matchmake --gadget --emote 1 --hypercharge --spray 2 --license-pool-path .runtime/license-pool
+node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 --gadget --emote 1 --hypercharge --license-path /sdcard/nulls-license-1.bin
 node Program.js play --account accounts/bot.json --code X5AMWKM --spray 2 --blind
 ```
 
-Флаги: `--seconds N` (по умолчанию 20), `--matchmake` / `--code X...` / `--practice` /
-комната по умолчанию, `--waypoint x,y`, `--gadget`, `--emote N`, `--hypercharge`,
-`--spray N`, `--blind` (двигаться без `VisionUpdate`), `--no-attack`, `--no-super`,
-`--attack-interval MS`, `--control-interval MS`, `--battle-wait SEC`, `--room-type N`.
-Команда печатает JSON-отчёт (`visionFrames`, `decodedFrames`, `own`, `entities`,
-`inputAck`, `controller.stats`, `udp`). Контроллер — `lib/BattleController.js`, запуск —
-`lib/Play.js`. Подробности: [`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md) и
+Флаги: `--seconds N` (по умолчанию 20), `--matchmake` (соло сам создаёт комнату type 0) /
+`--code X...` / `--practice` / комната по умолчанию (`--room-type N`), `--waypoint x,y`,
+`--gadget`, `--emote N`, `--hypercharge`, `--spray N`, `--force-super`, `--blind`
+(двигаться без `VisionUpdate`), `--no-attack`, `--no-super`, `--attack-interval MS`,
+`--control-interval MS`, `--battle-wait SEC`, `--license-pool` / `--license-pool-path DIR`
+(свежий блок из приватного пула), `--license-path FILE` (локальный блок вместо общего
+`client-license.bin`). Команда печатает JSON-отчёт (`loading20559`, `endpoint`, `license`,
+`visionFrames`, `decodedFrames`, `own`, `ownStart`, `ownMoved`, `entities`, `characters`,
+`inputAck`, `framesWithAck`, `bindings`, `controller.stats`, `udp`). Контроллер — `lib/BattleController.js`,
+запуск — `lib/Play.js`; stale `24112` при входе игнорируется, контроллер привязывается к
+свежей UDP-сессии. Подробности: [`docs/BATTLE_UDP.md`](docs/BATTLE_UDP.md) и
 [`docs/BATTLE-LIVE.md`](docs/BATTLE-LIVE.md).
 
 ### Brawl TV и наблюдение

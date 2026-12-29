@@ -110,3 +110,72 @@ node Program.js play --account accounts/bot.json --seconds 15 [--code ROOM] [--m
 
 - `flag1` из обёртки `24109` (`0x106cf10` → `+0xac`) не переключает схему мира: `0x10aee2c` кладёт его в `battle+0x14d` (UI/флаг наблюдателя), а `0xfdf1bc` всегда читает одну цепочку. Отличия spectator-кадра — контекст: `ownId=0`, 10 non-own игроков (`0xfde688`), Showdown modeId 1 (`0xfdcd08` = 0 бит), пропуск опционального тега `0x174` в `0xfdf1bc`, ветка карты `mapWidth<22` (x 5 бит / y 6 бит) → rect `[0,0,16,61]` (17×62), 1871 бит флагов `0xfdde68`, индексы dataRef до 4095 (projectile 600/964/1013), `tailFlag=false`, и signed `intValue(16)` координаты (`0xfdbaf8`, слот `0x358`/`0x1100f9c`) для data class `0x0d`.
 - Декодер: `lib/VisionSpectator.js` (вызывается из `lib/VisionState.js` при `brawlTv`/`spectator`/`flags.flag1`), возвращает `format:'v70.877-spectator'`, 10 players, entities/objects/projectiles/items, map/tileCount, events. Подробности и живой статус — `docs/BRAWL_TV.md`.
+
+## 0.5.5 — `play`: пул лицензий, auto-room matchmake, привязка к свежей UDP-сессии
+
+- `lib/Play.js` сам арендует блок из приватного пула (`--license-pool`,
+  `--license-pool-path`, `--license-pool-url`; токен `LICENSE_POOL_TOKEN`) или берёт
+  локальный блок `--license-path FILE`; явный путь/URL пула включает пул без
+  дополнительного `--license-pool`. Аренда идёт через `LicensePoolClient`/`preparePoolLease`,
+  при `LoginFailed 8/11` — `reLeaseAfterBurn` + повторный вход на новом блоке
+  (`connectWithRecovery`). В отчёт попадает `license {source,pooled,sha256,bytes,reused,rotated}`
+  без токена и путей к приватным данным.
+- `--matchmake` без команды сам создаёт комнату `type 0` (`create-room`), затем шлёт
+  `ready` (14355) и ждёт свежие `20559`/`24112`. `--code`, `--practice` и дружеская
+  комната (`--room-type 1`) с `team-bot` также проходят через единый `ready` и ожидание
+  боевого эндпоинта.
+- Привязка контроллера: `24112`, пришедший при входе/создании комнаты до `ready`,
+  запоминается в baseline и игнорируется. Если после `ready` пришло несколько `24112`
+  (гонка загрузки/старый матч), контроллер и метрики перепривязываются к **самому
+  свежему** `24112`, чья 10-байтная UDP-сессия совпадает с `client.battleSession`;
+  старый контроллер останавливается (`bindings` в отчёте). Кадры и `inputAck` считаются
+  только по привязанной сессии.
+- Контроллер учитывает команды: союзники (`e.team === own.team`) не выбираются целью,
+  супер ищет свой блок игрока (`players.find(p => p.own)` / `playerIndex`), а `--force-super`
+  (и `--blind`) шлют супер для проверки приёма инпута, даже если заряд ещё не набран.
+- Отчёт `play` дополнен `loading20559`, `queued20405`, `bindings`, `endpoint {host,port,session,encrypted}`,
+  `license`, `own {id,x,y,hp,maxHp,alive,team,ownerIndex}`, `ownStart`, `ownMoved`,
+  `characters`, `projectiles`, `areaEffects`, `framesWithAck`.
+
+### Живая проверка 29.12.2026 (пул `nb-fresh`, свежий блок 1295 B)
+
+Команда (аккаунт — временная копия `accounts/live-050.json` в `$TMPDIR`):
+
+```sh
+LICENSE_POOL_TOKEN=$(gh auth token) node Program.js play \
+  --account "$TMPDIR/live-050-play.json" --seconds 15 --matchmake --battle-wait 30 \
+  --gadget --emote 1 --hypercharge --spray 2 --force-super \
+  --license-pool --license-rotate --quiet --json
+```
+
+- **Matchmake-прогон** (29.12 18:59–19:01, `--matchmake --seconds 15 --battle-wait 30
+  --gadget --emote 1 --hypercharge --spray 2 --force-super --license-pool --license-rotate`):
+  `create-room type 0` → ready → `20405` (10 обновлений очереди) → `20559` (1) → `24112`
+  → UDP active (`encrypted:false`, `session 39d7c1b8e041453beb6c`, `bindings:1`,
+  139 кадров/15 с, `invalid:0`, `license 5dc778b9…`, 1295 B, `pooled:true rotated:true`).
+  Это подтверждает auto-room type 0, очередь 20405→20559→24112 и привязку к свежей
+  UDP-сессии. На этой matchmake-карте кадры не декодировались v70-декодером и уходили
+  в legacy-fallback (см. ограничения), поэтому полный прогон контроллера снят в
+  дружеской комнате.
+- **Полный бой, дружеская комната** (29.12 19:02–19:03, `--seconds 15 --battle-wait 15
+  --gadget --emote 1 --hypercharge --spray 2 --force-super --license-pool --license-rotate`):
+  блок пула `e031ba5c…` (1295 B, `pooled:true rotated:true`), `loading20559:3`,
+  `battleStarted:true`, `bindings:2` (промежуточный `24112` перекрыт самым свежим,
+  контроллер перепривязан), `endpoint 162.19.89.234:27750 session 0c6e4f94cf74bdcc0555`,
+  `24112` без ключа (`encrypted:false`).
+  UDP: `state:active`, `sent:169`, `received:273`, `visionUpdates:273`, `invalid:0`,
+  `serverTick:275`, `pendingInputs:3`. Мир: `visionFrames:273`, `decodedFrames:273`,
+  `worldDecoded:true`, `worldError:null`, 5 персонажей (`entities:5`), `own`:
+  `id 1000000, ownerIndex 0, team 0, alive:true, hp 278/7800` (получил урон, но жив).
+  Координаты своего персонажа изменились: `(2550, 9750)` → `(1975, 6408)`,
+  `ownMoved:true`. Сервер подтверждал инпуты: `inputAck:94` (`framesWithAck:273`).
+  Контроллер: `worlds:273, moves:33, attacks:30, supers:14, gadgets:9, emotes:4,
+  hypercharges:4, sprays:3, blindMoves:0` — все типы инпутов `10555` ушли и были
+  подтверждены сервером без разрыва UDP. Проекций/зон в этом бою не было
+  (`projectiles:0, areaEffects:0`).
+- **Ограничение декодера (не в `Play.js`)**: на нормальной matchmake-карте текущая
+  рабочая копия `lib/BattleVision.js` (другой агент) не проходит v70-разбор и падает
+  в legacy-fallback с `TR is not defined` (в `decodeCharacter` остался отладочный
+  `TR(...)` без объявления). В дружеской комнате v70-разбор проходит 273/273 кадра.
+  После исправления декодера matchmake-бой должен декодироваться той же привязкой
+  контроллера без изменений в `Play.js`.

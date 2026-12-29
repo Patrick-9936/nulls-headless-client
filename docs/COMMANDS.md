@@ -96,9 +96,11 @@ spray/hypercharge/overcharge`; очередь неподтверждённых �
 `handledInputs`. Подробности: [BATTLE_UDP.md](BATTLE_UDP.md), [BATTLE-LIVE.md](BATTLE-LIVE.md).
 
 ```sh
-node Program.js play --account accounts/bot.json --seconds 20 --matchmake
+node Program.js play --account accounts/bot.json --seconds 20 --matchmake --license-pool
+node Program.js play --account accounts/bot.json --seconds 15 --matchmake \
+  --gadget --emote 1 --hypercharge --spray 2 --license-pool-path .runtime/license-pool
 node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 \
-  --gadget --emote 1 --hypercharge --spray 2
+  --gadget --emote 1 --hypercharge --spray 2 --license-path /sdcard/nulls-license-1.bin
 node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-super
 ```
 
@@ -106,19 +108,26 @@ node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-sup
 |---|---|
 | `--account FILE` / `--name NICK` | существующий аккаунт или новый гость |
 | `--seconds N` | длительность боя, по умолчанию 20 (минимум 1) |
-| `--matchmake` / `--code X...` / `--practice` | обычный подбор / вход в комнату по коду / тренировка; по умолчанию создаётся дружеская комната (`--room-type`, по умолчанию 1) с ботами |
+| `--matchmake` / `--code X...` / `--practice` | обычный подбор (соло автоматически создаёт комнату type 0) / вход в комнату по коду / тренировка; по умолчанию создаётся дружеская комната (`--room-type`, по умолчанию 1) с ботами |
+| `--license-pool` / `--license-pool-path DIR` | арендовать свежий блок из приватного пула (`LICENSE_POOL_TOKEN`); явный `--license-pool-path`/`--license-pool-url` включает пул сам |
+| `--license-path FILE` | локальный блок лицензии для этого запуска (приоритетнее общего `client-license.bin`) |
 | `--waypoint x,y` | цель движения; без неё — ближайший враг или центр карты `2400,4500` |
 | `--gadget`, `--emote N`, `--hypercharge`, `--spray N` | периодические UDP-инпуты `10555` (гаджет/супер/эмоция/спрей/гиперзаряд) |
 | `--blind` | слать движение без `VisionUpdate` (fallback, если кадры ещё не пришли) |
-| `--no-attack`, `--no-super`, `--attack-interval MS`, `--control-interval MS` | управление автоатакой/супером и периодами |
+| `--no-attack`, `--no-super`, `--attack-interval MS`, `--control-interval MS` | управление автоатакой/супером и периодами; `--force-super` шлёт супер периодически даже без заряда (проверка приёма инпута) |
 | `--battle-wait SEC` | ожидание `24112` после ready, по умолчанию 12 |
 | `--quiet` | скрыть предупреждения `[w]`/`[warn]` |
 
-Команда возвращает JSON-отчёт: `mode`, `battleStarted`, `seconds`, `visionFrames`,
-`decodedFrames`, `worldDecoded`, `worldError`, `own {id,x,y,hp,alive}`, `entities`,
-`inputAck`, `controller {moves, attacks, supers, gadgets, emotes, hypercharges, sprays,
-blindMoves}`, `udp`. Отправка инпутов и live-декодер проверены на живых кадрах; игровой
-результат (урон/победа) сервером не подтверждён — команда считается экспериментальной.
+Команда возвращает JSON-отчёт: `mode`, `battleStarted`, `loading20559`, `endpoint`
+(`host/port/session/encrypted`), `license {source,pooled,sha256,bytes,reused,rotated}`,
+`seconds`, `visionFrames`, `decodedFrames`, `worldDecoded`, `worldError`,
+`own {id,x,y,hp,maxHp,alive,team,ownerIndex}`, `ownStart`, `ownMoved`, `entities`,
+`characters`, `projectiles`, `areaEffects`, `inputAck`, `framesWithAck`, `bindings`,
+`controller {worlds, moves, attacks, supers, gadgets, emotes, hypercharges, sprays,
+blindMoves}`, `udp`. Контроллер привязывается только к свежей UDP-сессии из нового
+`24112` (stale `24112`, полученный при входе, игнорируется); после `ready`/`matchmake`
+ожидаются `20559` и `24112`. Отправка инпутов и live-декодер проверены на живых кадрах;
+игровой результат (урон/победа) сервером не подтверждён — команда считается экспериментальной.
 
 ## Приглашения в лобби
 
