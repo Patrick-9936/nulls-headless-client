@@ -299,3 +299,41 @@ HP 7800/7800 у своего, 7000/7000, 11400/11400 и т.д.; события `
   ветка `VisionSpectator.js`; карты 25×32 в `maps.csv` 70.877 отсутствуют (есть 33×21, 60×60, 39×27).
 - `PlaybackType/RotationType` в area CSV отсутствуют; вложенные списки `fefb84` (0x1f9) проверены
   синтетически, живых кадров с projectile/area объектами в фикстурах нет.
+
+## Третий проход 29.12.2026: Character body fallbacks, live projectiles/items, generic map lookup
+
+### Character bodies: все 6 из 6 на обеих фикстурах
+
+Причины fallback в `hp`-скан устранены по дампам `libg` (`fa092c`, `ffca34`, `1015ab4`):
+
+- **WeaponThrower** (`UniqueProperty=9`): тег `0xc9` (`bool`) читается после `f8`; раньше ветка не читалась и байты съезжали.
+- **Samurai** (`UniqueProperty=31`): слот скилла с `SkillChangeType` (`AfterCharge`) читает тег `0x1f5` **uint10**, а не uint9; условие `sct !== ''` подтверждено по `f7b554` (`skill+0x21c != 0`). Тег `0x1f6` читается только для `UniqueProperty ∈ {0x4b,0x5c,0x5e}`.
+- **MagicalGirl**: базовая запись скилла (`1015ab4`): `type=20, id=0, flag=true, ref=113:18`; тело класса `type=20` — 1 бит (`1015ca8`), затем 5-й слот скилла (компонент/аксессуар, `MaxCharge>0`). `tryDecodeChar` теперь перебирает 0..2 доп. слота аксессуаров (4 варианта ширины полей на слот) после базовых 4 слотов.
+- **Границы персонажей**: `decodeV70` больше не доверяет первому попавшемуся `baseCandidate` перед следующим персонажем: тело каждого персонажа декодируется до конца, и этот конец принимается за начало следующего (`tryDecodeCharToBase`), с переразбором base/prefix по исправленному старту. Это убрало ложные старты (BlackHole 1124→1126, ShotgunGirl gemgrab-alt конец 1126 и т.п.).
+- **Live-фикстуры**: `vision-v70-frames.bin` и `vision-v70-gemgrab-alt.bin` — `fullCharacterBodies: 6/6`; у WeaponThrower `hp=11400`, Samurai `hp=8000`, MagicalGirl `hp=7400`, `skills[1].chargeMs=1000`, `tail.f248=855`.
+
+### Projectile / Item / AreaEffect: живые кадры и правки
+
+- Живой UDP-прогон `play --mode room --seconds 12` (214 боевых кадров, `pooled 1295 B`, `a18a9f10…`): **214/214** кадров `v70.877-full`, все 214 — `fullCharacterBodies=6`; **182/182 projectile** тел `bodyDecoded=true` (`ShotgunGirlProjectile`, owner 0, позиции вблизи своего персонажа, x/y меняются между кадрами) и **346/346 item** тел `bodyDecoded=true` (`OrbSpawner`/`Point`, у Point z=693 на кадре 45).
+- Исправлено в `BattleVision.js`: `decodeNonCharChain` принимает `item.z ≤ 2000` (было 600, из-за чего цепочка предметов в кадре 45 отбрасывалась и последний персонаж Undertaker падал в hp-scan); `decodeItemBody`/`decodeProjectileBody`/`decodeAreaBody` сверены с `fdbaec`, `feb878`, `fefb84`, `f9a6c4`; `decodeItemBody` Item `Type 5` (`0x1be/1bf` uint14) и `Point` проходят на живых кадрах.
+- `AreaEffect` живых кадров не поймано: в комнатном прогоне у ShotgunGirl нет area-скилла (`areaEffects:0`), матчмейк-прогон попал на другую схему (см. ниже), а Brawl TV-трансляции не содержали area-объектов. Побитовый `decodeAreaBody` проверен синтетическим golden-тестом (`0x43/0x44/0x45/0x46/0x48/0x4a/0x4b/0x4d..4f`, треугольник/прямоугольник).
+- Добавлена усечённая golden-фикстура `tests/fixtures/vision-v70-live-projectiles.bin` (3 кадра: tick45 items2, tick185/186 projectiles5+items2) и тесты в `tests/battle-codec.test.js`.
+
+### Матрица покрытия карт/режимов (`decodeV70`)
+
+| Источник карты / режим | Что декодируется | Флаги плиток |
+|---|---|---|
+| `map-343.json` (GemGrab36, по умолчанию) | rect `[0,16,20,32]`, сетка 21×33 | `tiles` с координатами, `tileFlagsUnknown:false` |
+| `meta.mapName` / `meta.mapId` → `data/maps.json` → `data/maps-grids.json.gz` (1076 карт: 21×33, 60×60, 27×39, 17×33, 21×34) | rect по ширине/высоте; `gridTileCount` и флаги по `tiles.csv` | `gridAvailable:true`, флаги с координатами |
+| Неизвестная карта (без `mapId`/`mapName`) | `probeRectV70` + `findTileCountV70` (подбор `tileCount` 0..2·w·h по валидатору post-заголовка) | `tileFlagsUnknown:true`, `tiles:[]` (только `tileFlagCount`), координаты флагов недоступны |
+| `modeId` из `fdcd08` | ветки `0/0x21/0x2e/0x41/0x5a`, `0x11/0x33`, `0x13`, `0x38`, `0x4b/0x56`, `6/0x43/0x48/0x22`, `9/0x4e`, `0x10`, `0x15/0x1a`, `0x2f/0x36`, `0x51`, `0x48`, `0x1d`, `0x24` | — |
+| Прочие `modeId` | `decodeModeV70` возвращает 0 бит (default-ветка); пост-поля зависят от `meta.flags.modeBlock/modeCtx` | — |
+
+`meta.mapId` уже ищет карту через `maps.json` → `mapGridByName` (`mapMeta(mapId)`), `meta.mapName` — напрямую `maps-grids`; для live play без `mapId` остаётся fallback `tileFlagsUnknown:true`. Матчмейк-прогон `--matchmake --seconds 15` (кадры `v70-bits`, 283 кадра, `ownId`/схема не v70-full) показал, что на другой карте/режиме без `mapId` возможен legacy-fallback (`v70 map rect/tile scan failed`) — это остаётся ограничением.
+
+### Остаточные пробелы
+
+- Живые кадры с `AreaEffect` (нужен герой с area-скиллом/ультой или соответствующий Brawl TV-матч) — не поймано; декодер проверен только синтетикой.
+- Живой Brawl TV Showdown (10 игроков) использует карту 17×62 (`rect [0,0,16,61]`, 1615 флагов), которой нет в `maps-grids` v70 APK; `VisionSpectator` отдаёт `tileBits` и `tileFlagsUnknown:false`, но `gridAvailable:false`, координаты флагов только индексные (`{index,type:'flag'}`). 6-игровой Brawl TV (`LoadedDuoShowdown`, modeId 0x4e, rect `[0,0,20,32]`) сопоставляется с `Wanted_18` (355 бит, `gridAvailable:true`, флаг `{x:10,y:12,type:'destroyed'}`).
+- Ветка ширины 25×32 / rect `[0,0,24,31]` в `VisionSpectator` поддержана (widthCandidates 33/6-битные координаты + `findGridForRect`), но живого матча ровно с такой сеткой не наблюдалось; в `maps-grids` карт 25×32 нет.
+- HP персонажей в `VisionSpectator` по-прежнему ищется сканом `positiveVInt(5)` в окне после base (без точного разбора тела), поэтому у части сущностей (Showdown-боксы/мёртвые) возможны неточные hp/0.

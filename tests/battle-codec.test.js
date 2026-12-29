@@ -703,3 +703,69 @@ test('v70 area-effect and projectile body decoders parse full bit fields', () =>
   assert.equal(proj.b214, 123);
   assert.equal(proj.fade, 0);
 });
+
+test('all six character bodies decode on both v70 fixtures including WeaponThrower, Samurai and MagicalGirl', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  for (const name of ['vision-v70-frames.bin', 'vision-v70-gemgrab-alt.bin']) {
+    const raw = fs.readFileSync(path.join(__dirname, 'fixtures', name));
+    const len = raw.readUInt32BE(0);
+    const u = P.vision(raw.subarray(4, 4 + len));
+    const w = V.decodeV70(u.data, { tick: u.tick, strictV70: true });
+    assert.equal(w.characters.length, 6);
+    assert.equal(w.fullCharacterBodies, 6);
+    assert.ok(w.characters.every((c) => c.fullBody && c.bodyDecoded && c.tail.bodyDecoded));
+    const byName = new Map(w.characters.map((c) => [c.brawlerName, c]));
+    if (byName.has('WeaponThrower')) {
+      assert.equal(byName.get('WeaponThrower').hp, 11400);
+      assert.equal(byName.get('WeaponThrower').tail.f248, 800);
+    }
+    if (byName.has('Samurai')) {
+      assert.equal(byName.get('Samurai').hp, 8000);
+      assert.equal(byName.get('Samurai').skills[0].value1f5, 271);
+    }
+    if (byName.has('MagicalGirl')) {
+      const mg = byName.get('MagicalGirl');
+      assert.equal(mg.hp, 7400);
+      assert.equal(mg.skills.length, 2);
+      assert.equal(mg.skills[1].chargeMs, 1000);
+      assert.equal(mg.tail.f248, 855);
+    }
+    assert.equal(byName.get('ShotgunGirl').tail.f248, 800);
+  }
+});
+
+test('live v70 frames with projectiles and items decode all bodies (trimmed room capture)', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-live-projectiles.bin'));
+  const frames = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
+    o += 4 + len;
+  }
+  assert.equal(frames.length, 3);
+  const worlds = frames.map((f) => V.decodeV70(f.data, { tick: f.tick, strictV70: true }));
+  for (const w of worlds) {
+    assert.equal(w.characters.length, 6);
+    assert.equal(w.fullCharacterBodies, 6);
+  }
+  // tick 45: two items including a Point with z=693 (z bound regression)
+  const w45 = worlds[0];
+  assert.equal(w45.items.length, 2);
+  assert.ok(w45.items.every((i) => i.bodyDecoded && i.body.bodyDecoded));
+  const point = w45.items.find((i) => i.itemName === 'Point');
+  assert.equal(point.z, 693);
+  assert.equal(point.x, 3263);
+  assert.equal(point.y, 5063);
+  // tick 185/186: five live ShotgunGirl projectiles fully decoded and moving
+  for (const w of worlds.slice(1)) {
+    assert.equal(w.projectiles.length, 5);
+    assert.ok(w.projectiles.every((p) => p.bodyDecoded && p.projectileName === 'ShotgunGirlProjectile'));
+    assert.ok(w.projectiles.every((p) => p.ownerIndex === 0 && p.x > 0 && p.y > 0));
+    assert.equal(w.items.length, 2);
+    assert.ok(w.items.every((i) => i.bodyDecoded));
+  }
+  const p185 = worlds[1].projectiles[0];
+  const p186 = worlds[2].projectiles[0];
+  assert.notDeepEqual([p185.x, p185.y], [p186.x, p186.y]);
+});

@@ -47,7 +47,8 @@ test('Brawl TV fixture (24109 flag1=true, 10 players) decodes spectator world, m
   assert.equal(w1.map.width, 17);
   assert.equal(w1.map.height, 62);
   assert.equal(w1.map.tileFlagCount, 1871);
-  assert.equal(w1.map.tileFlagsUnknown, true);
+  assert.equal(w1.map.tileFlagsUnknown, false);
+  assert.equal(w1.map.tileBits.length, 1871);
   assert.equal(w1.mode.modeId, 1);
   // First character uses the signed intValue(16) coordinate branch (data class 0x0d).
   assert.equal(w1.entities[0].id, 1000000);
@@ -71,6 +72,64 @@ test('Brawl TV fixture (24109 flag1=true, 10 players) decodes spectator world, m
   // Wrapper flag1=true enters the spectator decoder through VisionState.
   assert.equal(VS.spectatorRequested({ flags: { flag1: true } }), true);
   assert.equal(VS.spectatorRequested({ flags: { flag1: false } }), false);
+});
+
+
+test('live Brawl TV Showdown capture decodes 10 players, boxes and tile flag bits', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-brawltv-live.bin'));
+  const frames = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
+    o += 4 + len;
+  }
+  assert.equal(frames.length, 2);
+  const state = VS.create({ brawlTv: true });
+  const w = VS.apply(state, frames[0].data, {
+    tick: frames[0].tick,
+    inputAck: frames[0].baseFrame,
+    flags: frames[0].flags,
+    extras: frames[0].extras,
+    transport: 'udp',
+  });
+  assert.equal(w.decoded, true);
+  assert.equal(w.format, 'v70.877-spectator');
+  assert.equal(w.players.length, 10);
+  assert.deepEqual(w.map.rect, [0, 0, 16, 61]);
+  assert.equal(w.map.tileFlagCount, 1615);
+  assert.equal(w.map.tileFlagsUnknown, false);
+  assert.equal(w.map.tileBits.length, 1615);
+  assert.equal(w.map.gridAvailable, false);
+  assert.ok(w.entities.length >= 20);
+  assert.equal(w.items.length, 8);
+  assert.ok(w.entities.some((e) => e.dataRef === 129));
+});
+
+test('live Brawl TV 6-player capture matches Wanted_18 grid and decodes tile flags', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-brawltv-live6.bin'));
+  const frames = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
+    o += 4 + len;
+  }
+  const state = VS.create({ brawlTv: true });
+  const w = VS.apply(state, frames[0].data, {
+    tick: frames[0].tick,
+    inputAck: frames[0].baseFrame,
+    flags: frames[0].flags,
+    extras: frames[0].extras,
+    transport: 'udp',
+  });
+  assert.equal(w.decoded, true);
+  assert.equal(w.players.length, 6);
+  assert.deepEqual(w.map.rect, [0, 0, 20, 32]);
+  assert.equal(w.map.tileFlagCount, 355);
+  assert.equal(w.map.gridAvailable, true);
+  assert.equal(w.map.matchedMap, 'Wanted_18');
+  assert.deepEqual(w.map.tileFlags, [{ x: 10, y: 12, type: 'destroyed' }]);
+  assert.equal(w.entities.length, 5);
+  assert.equal(w.items.length, 3);
 });
 
 test('spectator frames update positions/HP and emit move/damage events', () => {

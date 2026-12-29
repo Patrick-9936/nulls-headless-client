@@ -91,3 +91,23 @@ Golden-фикстура: `tests/fixtures/vision-v70-brawltv.bin` (2 кадра, 
 - Вход `brawl-tv --account accounts/live-050.json` работает: `20104 LoginOk` → `24101 OwnHomeData` → `20105 FriendList`; `20108` Wildcat challenge приходит после Home, `10321` отвечается за ~0.35 с.
 - Сервер в этот период **не отвечал на `14700` (24700) и `14701` (24701)** даже после ответа `10321` и повторной отправки запроса (каналы 1/2/3, timeout 6–15 с). Свежий живой захват кадров/`20559` получить не удалось; старые дампы `live-tv*.frames.bin` из `$TMPDIR` потеряны при рестарте окружения. Поэтому live-верификация `brawl-tv --channel 1 --seconds 5` упирается в отсутствие ответа `24701`, а не в логин или декодер; при возобновлении ответов сервера `VisionState` уже отдаёт spectator-мир через `VisionSpectator`.
 - `brawl-tv` без `--channel` теперь опрашивает каналы из `24700` по порядку и выбирает первый живой (`24701 available && live`), пропуская мёртвые и внешние; если живых нет, возвращает `stage:"external-stream"` для первого доступного внешнего потока. `--channel N` проверяет только указанный канал.
+
+## 29.12.2026 — живые захваты Brawl TV, две схемы и tile flags
+
+Сервер снова отвечал на `24700/24701` (канал 1, две трансляции). Сохранены и разобраны живые кадры `$TMPDIR/cap-tv*.bin` (затем усечены в golden-фикстуры):
+
+- **Showdown 10 игроков** (`cap-tv2.bin`, 32 кадра, tick 133..164, 1143 B/кадр, `20559` 1768 B, viewer=3):
+  - `fdcab4`: ownId=0, secondId=0, headerFlag=false; `fde688`: 10 non-own блоков игроков; mode block `fdcd08` 0 бит; frame fields 11 бит; rect `[0,0,16,61]` (категория width<22: x 5 бит, y 6 бит), `tileStart=719`, `tileFlagCount=1615`, `postStart=2334`.
+  - `fdf1bc`: в объектном списке 30 объектов: 10 игроков (dataRef 1,16,72,38,65,57,45,72,74,76) + 12 `LootBox` (dataRef 129) + 8 item-объектов (69,69,68,68,67,67,66,66); `ids` 0..21 и 0..7; `parsePost` принимает `chars ≤ playerCount+30` (Showdown-боксы — это characters).
+  - `VisionSpectator` теперь декодирует 21 сущность (10 игроков + 11–12 боксов; один бокс не находится сканом), 8 items, 30 refs; карта 17×62, `tileFlagCount=1615`, `tileBits` (биты флагов, 4 установленных), но самой карты 17×62 нет в `maps-grids` APK → `gridAvailable:false`.
+  - Усечённая фикстура: `tests/fixtures/vision-v70-brawltv-live.bin` (2 кадра), тест в `tests/brawltv-spectator.test.js`.
+- **LoadedDuoShowdown / 6 игроков** (`cap-tv.bin`, 147 кадров, tick 550..696, 413–531 B/кадр, `20559` 1397 B, viewer=1):
+  - 6 non-own игроков (`20559` первый int=6), mode block 0 бит, rect `[0,0,20,32]` (21×33), `tileStart=534`, `tileFlagCount=355`, `postStart≈889`, 5 живых characters + 3 item (dataRef 128), `modeId`-поведение как у `0x4e` (тег `0x1bb` uint7 на игрока в `fdeecc`).
+  - `findGridForRect` находит единственную карту 21×33 с 355 флагами — `Wanted_18`; `tileFlags=[{x:10,y:12,type:'destroyed'}]`, `gridAvailable:true`.
+  - Усечённая фикстура: `tests/fixtures/vision-v70-brawltv-live6.bin` (2 кадра), тест в `tests/brawltv-spectator.test.js`.
+- **Правки декодера**:
+  - `fde504` effects: после `bool 0x13f` всегда читается DataRef `0x140` (`bool + pv4`), а не только при `fl=true`; `f175` — `bool + intValue(1)`, а не oftenZero(4).
+  - `validatePostAt` сначала ищет канонические compact-zero заголовки (`strictZero:true`), затем fallback на неканонические (`strictZero:false`) — это нужно для `LoadedDuoShowdown` (нулевые часто-Zero поля записаны не compact-битом).
+  - Автоподбор варианта `VisionSpectator.decode`: при неудаче дефолта (`playerCount=10, modeId=1`) пробуются `(10/1, 6/0x4e, 6/1, 10/0x4e, 8/0x4e, 6/6, 10/6)` с кэшем последнего успешного — `VisionState` без дополнительной меты декодирует оба живых типа.
+  - `decodeTileFlags`: читает `tileCount` бит из `tileStart`, возвращает `tileBits`; при найденной `maps-grids`-сетке разворачивает биты в координаты `{x,y,type}` (`destroyed`/`blocksProjectiles`), иначе отдаёт индексные `{index,type:'flag'}`; `map.gridAvailable/matchedMap/grid` заполняются.
+  - Синтетическая golden-фикстура `vision-v70-brawltv.bin` по-прежнему проходит (`tileFlagsUnknown:false`, `tileBits.length=1871`).
