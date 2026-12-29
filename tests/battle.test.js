@@ -140,3 +140,38 @@ test('SOCKS5 UDP keeps its control channel open and stops when that channel clos
     await new Promise((r) => proxy.close(r));
   }
 });
+test('session helpers clamp invalid coordinates and never throw while encoding', () => {
+  const session = new Session({ host: '127.0.0.1', port: 1, session: nonce });
+  assert.equal(typeof session.move(NaN, Infinity), 'number');
+  assert.equal(typeof session.move(1e9, -1e9), 'number');
+  assert.equal(typeof session.attack('bad', undefined), 'number');
+  assert.equal(typeof session.super(Infinity, -Infinity), 'number');
+  assert.equal(typeof session.gadget(NaN, '5'), 'number');
+  assert.equal(typeof session.emote(999), 'number');
+  assert.equal(typeof session.spray(9999, -5), 'number');
+  assert.equal(session.moveBy(Infinity, 10), null); // no decoded own position yet
+  const [first, second, attack, sup, gadget, emote, spray] = session.queue;
+  assert.deepEqual([first.x, first.y], [0, 0]);
+  assert.deepEqual([second.x, second.y], [32767, -32767]);
+  assert.deepEqual([attack.x, attack.y], [0, 0]);
+  assert.deepEqual([sup.x, sup.y], [0, 0]);
+  assert.deepEqual([gadget.x, gadget.y], [0, 5]);
+  assert.equal(emote.emoteIndex, 31);
+  assert.equal(spray.sprayId, 511);
+  assert.equal(spray.sprayId2, 0);
+  // Sanitized queue encodes through the wire encoder without throwing.
+  const body = P.input(1, -1, 1, session.queue);
+  assert.ok(Buffer.isBuffer(body) && body.length > 12);
+  session.close();
+});
+test('UDP BattleEnd 23456 is surfaced as end and marks the session battle-ended', () => {
+  const session = new Session({ host: '127.0.0.1', port: 1, session: nonce });
+  let ended = null;
+  session.on('end', (p) => (ended = p));
+  const payload = Buffer.from([1, 2, 3]);
+  session.receive(P.frame(nonce, 23456, payload));
+  assert.equal(ended?.type, 23456);
+  assert.deepEqual(ended.payload, payload);
+  assert.equal(session.status().battleEnded, true);
+  session.close();
+});

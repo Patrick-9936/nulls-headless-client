@@ -309,3 +309,124 @@ test('VisionState delegates real v70 wrapper data to the decoder for own/entity 
   assert.equal(w.entities.filter((e) => e.kind === 'character' && e.team === 0).length, 3);
   assert.equal(w.entities.filter((e) => e.kind === 'character' && e.team === 1).length, 3);
 });
+
+test('play re-readies after TCP 23456 battle end and rebinds the next fresh session', async () => {
+  class ReBattleClient extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.root = options.root;
+      this.account = { name: 'ReBot' };
+      this.team = null;
+      this.closed = false;
+      this.readyCount = 0;
+      this.sessions = [];
+      ReBattleClient.last = this;
+      this.messaging = {
+        send: (id) => {
+          if (id !== 14355) return;
+          this.readyCount++;
+          const n = this.readyCount;
+          const sessionId = Buffer.alloc(10, n);
+          setTimeout(() => {
+            if (this.closed) return;
+            this._packet(24112, connectionPayload(4100 + n, sessionId));
+            if (n === 1)
+              setTimeout(() => {
+                if (!this.closed) this._packet(23456, Buffer.from([0, 0, 0, 1]));
+              }, 120);
+          }, 5);
+        },
+      };
+    }
+    async connect() { return this; }
+    _packet(type, payload) {
+      if (type === 23456) {
+        this.emit('packet', { type, payload });
+        this.battleSession?.close();
+        return;
+      }
+      if (type !== 24112) {
+        this.emit('packet', { type, payload });
+        return;
+      }
+      const connection = BattleProtocol.connection(payload);
+      this.battleSession?.close();
+      const session = new FakeSession(connection);
+      this.battleSession = session;
+      this.sessions.push(session);
+      let tick = 0;
+      session.timer = setInterval(() => {
+        if (this.closed) return;
+        tick++;
+        const w = world(tick);
+        const update = { tick, inputAck: tick, world: w };
+        session.emit('vision', update);
+        session.emit('world', w);
+      }, 40);
+    }
+    close() {
+      this.closed = true;
+      this.battleSession?.close();
+      this.emit('close');
+    }
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'battle-reready-'));
+  fs.writeFileSync(path.join(root, 'account.json'), JSON.stringify({ hi: 0, lo: 9, name: 'ReBot' }));
+  fs.writeFileSync(path.join(root, 'lic.bin'), makeBlob(195, 441, 9));
+  const mockActions = {
+    async execute(client, command, args) {
+      if (command === 'create-room') client.team = { type: args.type, members: [{ hi: 0, lo: 9 }] };
+      if (command === 'ready') client.messaging.send(14355, Buffer.alloc(0), 0);
+      return { confirmed: true };
+    },
+  };
+  let report = null;
+  try {
+    await Play.run({
+      root,
+      options: {
+        account: 'account.json', licenseFile: path.join(root, 'lic.bin'),
+        seconds: 1, roomType: 1, battleWait: 2, quiet: true,
+        controlInterval: 10, attackInterval: 10, superInterval: 10,
+      },
+      logger: { result: (value) => { report = value; } },
+      ClientClass: ReBattleClient,
+      actions: mockActions,
+    });
+    assert.equal(report.license.source, 'file');
+    assert.equal(report.license.pooled, false);
+    assert.equal(report.mode, 'room');
+    assert.equal(report.battleEnds, 1);
+    assert.equal(report.reready, 1);
+    assert.equal(ReBattleClient.last.readyCount, 2);
+    assert.ok(report.bindings >= 2);
+    assert.equal(report.endpoint.session, Buffer.alloc(10, 2).toString('hex'));
+    assert.equal(report.udp.state, 'active');
+    assert.ok(report.controller && report.controller.worlds > 0);
+  } finally {
+    ReBattleClient.last?.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('controller --blind never runs blind inputs alongside a decoded world', () => {
+  const BattleController = require('../lib/BattleController');
+  const { EventEmitter: EE } = require('node:events');
+  const session = new EE();
+  const sent = [];
+  session.move = (x, y) => { sent.push(['move', x, y]); return 1; };
+  session.attack = (x, y) => { sent.push(['attack', x, y]); return 2; };
+  session.super = () => 3;
+  session.gadget = () => 4;
+  session.emote = () => 5;
+  session.spray = () => 6;
+  session.hypercharge = () => 7;
+  const c = new BattleController(session, { blind: true, controlIntervalMs: 0, attackIntervalMs: 0 }).start();
+  session.emit('vision', {});
+  session.emit('world', world(1));
+  assert.equal(c.blindInterval, null);
+  assert.equal(c.stats.blindMoves, 0);
+  assert.ok(sent.some((a) => a[0] === 'move'));
+  c.stop();
+});

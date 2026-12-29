@@ -179,3 +179,64 @@ LICENSE_POOL_TOKEN=$(gh auth token) node Program.js play \
   `TR(...)` без объявления). В дружеской комнате v70-разбор проходит 273/273 кадра.
   После исправления декодера matchmake-бой должен декодироваться той же привязкой
   контроллера без изменений в `Play.js`.
+
+## 0.5.7 — устойчивость UDP-боя, `23456` re-ready, защита координат
+
+- `BattleSession` санитизирует все `ClientInput` в `queueInput`: `x/y/extra/tail` клампятся в
+  `[-32767, 32767]`, нечисловые/`NaN`/`Infinity` значения заменяются на `0`; `moveAngle` 0..511,
+  `stick` 0..1023, `emoteIndex` 0..31, `sprayId/2` 0..511, `skillInstanceId` 0..1023,
+  `autoAttackTarget` 0..16383, `editValue/cardIndex` 0..255. Хелперы `move/moveBy/attack/super/
+  gadget/emote/spray/hypercharge` больше не бросают исключений на мусорных координатах.
+  `send()` ловит ошибки кодирования/сокета и закрывает сессию через `fail()`, не роняя процесс из
+  `setInterval`.
+- Входящий `23456` по UDP помечает сессию `battleEnded` и эмитит `end`; контроллер снимает
+  таймеры слепого обхода. `--blind` больше не запускает параллельный цикл инпутов, если мир
+  успел декодироваться (`gotOwn`), и останавливается при первом валидном мире.
+- `Play` считает `battleEnds`, останавливает контроллер/метрики на `23456` (TCP или UDP) и
+  через 500 мс повторно шлёт `ready`, если процесс ещё в комнате/подборе (`reready`,
+  `rereadyErrors`); следующий свежий `24112` перепривязывается к новой UDP-сессии. `Play`
+  использует тот же путь восстановления, что `login`: при `LoginFailed 3` (удалённый аккаунт)
+  создаётся новый гость с тем же ником и запуск продолжается.
+- В отчёт `play` добавлены `battleEnds`, `reready`, `rereadyErrors`; `udp.battleEnded`.
+  `--license-file`/`--license-dir` работают без публичного `client-license.bin`: файл — прямой
+  блок, папка — локальный пул с lease/rotate/burn.
+
+### Живая проверка 30.12.2026 (UTC 29.12 22:57–23:01)
+
+Аккаунт — временная копия `accounts/live-050.json` в `$TMPDIR` (сервер вернул `LoginFailed 3`,
+гость пересоздан под тем же ником `TestBot`; Koch/Bratan не трогались); блоки — свежие
+1295-байтные из `/storage/emulated/0/licenses/`.
+
+- **Дружеская комната, боты + все действия** (`--seconds 15 --waypoint 2500,9500 --gadget
+  --emote 1 --hypercharge --spray 2 --force-super --license-file .../b6e352b6…bin`):
+  лицензия `source:file, pooled:false, 1295 B`; `mode:room`, `loading20559:2`, `bindings:2`
+  (промежуточный `24112` перекрыт свежим), endpoint `162.19.89.234:27750` session
+  `200f5f11fa99a8ccc3d7`, `encrypted:false`. UDP: `state:active`, `sent:163`, `received:280`,
+  `visionUpdates:280`, `invalid:0`, `inputAck:88`, `framesWithAck:280`, `error:null`.
+  Мир: `decodedFrames:279/280`, `worldDecoded:true`, `entities:3`, `characters:3`,
+  `ownStart (2550,9750)` → `own (2500,9500)`, `ownMoved:true`, `hp 7800/7800, alive:true`.
+  Контроллер: `worlds:279, moves:30, attacks:30, supers:14, gadgets:10, emotes:4,
+  hypercharges:4, sprays:3, blindMoves:0` — все типы инпутов ушли и подтверждены сервером.
+- **Matchmake, локальный пул `/storage/emulated/0/licenses` с `--license-rotate`**
+  (`--seconds 15 --battle-wait 55 --matchmake --gadget --emote 1 --hypercharge --spray 2
+  --force-super`): пул арендовал и ротировал свежий блок `134ed6bcf878…` (`1295 B`,
+  `pooled:true, reused:false, rotated:true`), `create-room type 0` → ready →
+  `queued20405:2` → `loading20559:1` → свежий `24112` (`bindings:1`, endpoint
+  `57.128.192.60:21000` session `e8760257a8569e05d2f3`, `encrypted:false`) → UDP active:
+  `sent:287, received:284, visionUpdates:284, invalid:0, serverTick:284, inputAck:5,
+  framesWithAck:284, error:null`. Это подтверждает auto-room, очередь 20405→20559→24112,
+  привязку к свежей сессии и стабильный UDP без разрывов 15 с.
+- **Ограничение (вне файлов этой задачи)**: на matchmake-карте (3v3, 6 игроков) текущий
+  `lib/BattleVision.js` не проходит v70-разбор: `decodedFrames:49/284`,
+  `worldError:"Vision map tile metadata required for non-empty rectangle"`, legacy-fallback
+  отдаёт bogus-своего `id 1000000, x 4096, y 264, hp 0/2, alive:false, entities:1,
+  characters:1`, поэтому контроллер не двигается/не атакует (`moves:0, attacks:0`), хотя
+  gadget/emote/hypercharge/spray уходят и `inputAck` равен 5. Это ровно та ветка 3v3-кадров,
+  которую параллельно правит агент декодера в `lib/BattleVision.js`/`lib/Decode.js`; после
+  его коммита `Play.js` не требует изменений — нужен только rebase и повторный matchmake-прогон.
+
+### Тесты
+
+Добавлены лёгкие тесты: санитизация координат и кодирование очереди без исключений,
+UDP `23456` → `end`/`battleEnded`, повторный `ready` после `23456` с перепривязкой новой сессии,
+`--blind` не дублирует инпуты при декодированном мире, `--license-file` в отчёте `play`.

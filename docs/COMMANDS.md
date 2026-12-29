@@ -103,7 +103,8 @@ node Program.js play --account accounts/bot.json --seconds 20 --matchmake --lice
 node Program.js play --account accounts/bot.json --seconds 15 --matchmake \
   --gadget --emote 1 --hypercharge --spray 2 --license-pool-path .runtime/license-pool
 node Program.js play --account accounts/bot.json --seconds 10 --waypoint 2700,9000 \
-  --gadget --emote 1 --hypercharge --spray 2 --license-path /sdcard/nulls-license-1.bin
+  --gadget --emote 1 --hypercharge --spray 2 --license-file /storage/emulated/0/licenses/block.bin
+node Program.js play --account accounts/bot.json --seconds 15 --matchmake --license-dir /storage/emulated/0/licenses --license-rotate
 node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-super
 ```
 
@@ -113,7 +114,8 @@ node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-sup
 | `--seconds N` | длительность боя, по умолчанию 20 (минимум 1) |
 | `--matchmake` / `--code X...` / `--practice` | обычный подбор (соло автоматически создаёт комнату type 0) / вход в комнату по коду / тренировка; по умолчанию создаётся дружеская комната (`--room-type`, по умолчанию 1) с ботами |
 | `--license-pool` / `--license-pool-path DIR` | арендовать свежий блок из приватного пула (`LICENSE_POOL_TOKEN`); явный `--license-pool-path`/`--license-pool-url` включает пул сам |
-| `--license-path FILE` | локальный блок лицензии для этого запуска (приоритетнее общего `client-license.bin`) |
+| `--license-file FILE` / `--license-path FILE` | локальный блок лицензии для этого запуска (приоритетнее общего `client-license.bin`) |
+| `--license-dir DIR` | папка `*.bin` как локальный пул: lease/rotate/burn без GitHub-токена |
 | `--waypoint x,y` | цель движения; без неё — ближайший враг или центр карты `2400,4500` |
 | `--gadget`, `--emote N`, `--hypercharge`, `--spray N` | периодические UDP-инпуты `10555` (гаджет/супер/эмоция/спрей/гиперзаряд) |
 | `--blind` | слать движение без `VisionUpdate` (fallback, если кадры ещё не пришли) |
@@ -125,6 +127,7 @@ node Program.js play --account accounts/bot.json --code X5AMWKM --blind --no-sup
 (`host/port/session/encrypted`), `license {source,pooled,sha256,bytes,reused,rotated}`,
 `seconds`, `visionFrames`, `decodedFrames`, `worldDecoded`, `worldError`,
 `own {id,x,y,hp,maxHp,alive,team,ownerIndex}`, `ownStart`, `ownMoved`, `entities`,
+`battleEnds`, `reready`, `rereadyErrors` (повторный `ready` после `23456`, если остаёмся в комнате),
 `characters`, `projectiles`, `areaEffects`, `inputAck`, `framesWithAck`, `bindings`,
 `controller {worlds, moves, attacks, supers, gadgets, emotes, hypercharges, sprays,
 blindMoves}`, `udp`. Контроллер привязывается только к свежей UDP-сессии из нового
