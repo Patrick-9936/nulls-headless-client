@@ -87,6 +87,8 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 | team-brawler | `--experimental --brawler Gunslinger` (имя из `data/brawlers.json`, `16000005` или `16:5`) `[--slot 0]`; 14375, подтверждение по TeamData |
 | cancel-matchmake | отменить активный подбор; подтверждение 20406 |
 
+`team-info` и `join-room` разбирают и дружеские комнаты с пользовательской картой (флаг настроек в `24124`): `team.members` заполняется, а параметры карты лежат в `team.settings` / `team.customMap` (`mapId`, `name`, `references` режима/окружения, `creator`/`creatorName`, `version`, `blob` с длиной, zlib-потоком и распакованной сеткой, `extraPairs`, `unknownFields: 0`). Хвост v70 (`extraFlag`, `extraField`, `extraList`) читается после `modifiers`; старые ответы без настроек разбираются прежним путём. Проверено на захваченном `24124` комнаты `X4DCCS3` (`tests/fixtures/team-custom-map.bin`).
+
 Выбор бойца в лобби — `team-brawler --experimental --brawler <id|16:N|имя>`: пакет 14375 (int32 слот + int32 числовой id бойца), подтверждение берётся из 24124 TeamData. Имена берутся из `data/brawlers.json` (`Gunslinger`, `BullDude`, …). Живьём выбор в лобби не подтверждён: в лобби из двух аккаунтов сервер принимает 14375 молча, но `brawler` в TeamData не меняет — подробности в [REQUESTS.md](REQUESTS.md#проверка-в-активном-лобби-из-двух-аккаунтов-21112026). В обычной команде одинаковые бойцы запрещены (сервер отвечает 24129 с кодом 17). Карты каталога могут отсутствовать в текущей ротации. Дружеский старт проверен двумя ботами, обычная очередь и отмена одним. Бот не управляет персонажем в самом матче.
 
 ## Бой по UDP и автономный `play`
