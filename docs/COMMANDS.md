@@ -153,6 +153,17 @@ Fleet: `start`, `run` (на переднем плане), `status`, `stop`, `com
 
 ## Лицензия и автообновление
 
+**Своя лицензия (не перезаписывается):**
+
+| Флаг | Поведение |
+|---|---|
+| `--license-file PATH` (синоним `--license-path`) | файл блока `0x544e3713` (любая длина, валидируется `60+len1+len2`); если PATH — папка, работает как `--license-dir`; при `error=8` файл не перезаписывается |
+| `--license-dir DIR` | папка `*.bin` (любые имена) или `<sha>.bin`+`index.json` → локальный пул: lease на аккаунт, burn+следующий при `error=8/11`, `--license-rotate` |
+| `--license-apk FILE` | вырезать лицензию из APK (seek-only по хвосту, не читая 1.36 ГБ) → `.runtime/licenses/apk-<sha16>.bin` |
+| `--license-installed` | вырезать из установленной Null's Brawl (`pm path daniillnull.nulls.brawlstars`) → `.runtime/licenses/installed-<sha16>.bin` |
+
+Автообновление из зеркала по умолчанию **выключено** (`config.autoUpdateLicense: false`) и никогда не перезаписывает свой источник; включить для стандартного `client-license.bin` — `--auto-update`, `NULLS_AUTO_UPDATE_LICENSE=1` или `config.autoUpdateLicense: true`.
+
 `--license-pool` работает для всех сетевых команд (`login`, `create-account`, `create-room`, `join-room`, `play`, `brawl-tv`, `spectate`, …), а не только для входа. Общий публичный `client-license.bin` сервер может заблокировать (`LoginFailed error=8`) — используйте приватный пул (`LICENSE_POOL_TOKEN`).
 
 ```sh

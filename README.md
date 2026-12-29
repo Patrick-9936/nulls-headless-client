@@ -314,10 +314,45 @@ sh tools/update-license.sh                       # обёртка для cron с
 - `--json` печатает один объект результата: `ok`, `status` (`fresh|updated|available|offline|error`),
   `changed`, `wrote`, `cached`, `skippedNetwork`, `licence_size`, `licence_head`, `mirror`, `error`.
 
+### Своя лицензия: файл, APK, установленная игра, папка
+
+Автообновление из публичного зеркала по умолчанию **выключено** (`config.autoUpdateLicense: false`)
+и никогда не перезаписывает пользовательский источник. Лицензию можно взять откуда угодно:
+
+```sh
+# готовый блок 0x544e3713 (файл .bin, 695/696/1295 Б и др.) — файл не изменяется
+node Program.js login --account accounts/bot.json --license-file /sdcard/nulls-license-1.bin
+
+# папка с блоками (*.bin): локальный пул, блок на аккаунт, burn+следующий при LoginFailed 8/11
+node Program.js login --account accounts/bot.json --license-dir ./licences
+
+# вырезать лицензию из APK (signing block, читается только хвост APK, не весь 1.36 ГБ)
+node Program.js login --account accounts/bot.json --license-apk /sdcard/nb_70.877_release_27b91f81.apk
+
+# вырезать из установленной на этом Android Null's Brawl (pm path daniillnull.nulls.brawlstars)
+node Program.js login --account accounts/bot.json --license-installed
+```
+
+- `--license-file PATH` (синоним `--license-path`) — если передан файл, он читается как есть
+  (валидируется раскладка `60+len1+len2`), в лог идёт `[license] using file … (not overwritten)`;
+  при `LoginFailed error=8` клиент **не перезаписывает** файл, а пишет причину и предлагает
+  `--license-file/--license-apk/--license-installed/--license-dir/--license-pool`. Если путь —
+  папка, работает как `--license-dir`.
+- `--license-dir DIR` — локальный пул: файлы `*.bin` (любые имена, в т.ч. `nulls-license-1.bin`)
+  или `<sha256>.bin` + `index.json`; выбирается детерминированно на аккаунт, кэш в
+  `.runtime/licenses/` и `.runtime/license-leases/`, при `error=8/11` блок burn-ится и берётся
+  следующий; можно комбинировать с `--license-rotate`.
+- `--license-apk APK` / `--license-installed` — вырезают запись `0x544e3713` из signing block
+  APK (`utils/LicenseMint.locateLicenceInApk`, seek-only) и сохраняют в
+  `.runtime/licenses/{apk,installed}-<sha16>.bin`; исходный APK не меняется.
+- Флаг `--auto-update` / env `NULLS_AUTO_UPDATE_LICENSE=1` / `config.autoUpdateLicense: true`
+  включает старое автообновление из зеркала, но только для стандартного `client-license.bin`,
+  когда не задан свой источник. `--no-auto-license` выключает его принудительно.
+
 ## Приватный пул лицензий
 
 Публичный `client-license.bin` (`35183bb4…`) одинаков у всех и лежит в открытом
-репозитории, поэтому его стоит считать рискованным/публичным. Приватный пул в
+репозитории; сервер его уже режет (`LoginFailed error=8`). Приватный пул в
 `Patrick-9936/nb-fresh` (`licenses/index.json` + `licenses/<sha256>.bin`) даёт каждому
 аккаунту отдельный подлинный 696-байтный блок (`0x544e3713`).
 

@@ -517,7 +517,7 @@ test('CLI helpers: autoUpdateLicense/env/--no-auto-license и распознав
   const saved = process.env.NULLS_AUTO_UPDATE_LICENSE;
   try {
     delete process.env.NULLS_AUTO_UPDATE_LICENSE;
-    assert.equal(CLI.licenseAutoEnabled({}, {}), true);
+    assert.equal(CLI.licenseAutoEnabled({}, {}), false);
     assert.equal(CLI.licenseAutoEnabled({}, { autoUpdateLicense: false }), false);
     assert.equal(CLI.licenseAutoEnabled({ noAutoLicense: true }, { autoUpdateLicense: true }), false);
     assert.equal(CLI.licenseAutoEnabled({ autoUpdate: true }, { autoUpdateLicense: false }), true);

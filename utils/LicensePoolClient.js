@@ -463,12 +463,32 @@ function listLocal(cfg) {
   const scanDir = fs.existsSync(licensesDir) && fs.statSync(licensesDir).isDirectory() ? licensesDir : dir;
   const entries = [];
   for (const name of fs.readdirSync(scanDir)) {
-    if (!/^[0-9a-f]{64}\.bin$/i.test(name)) continue;
-    const stat = fs.statSync(path.join(scanDir, name));
-    entries.push({ sha256: name.slice(0, -4).toLowerCase(), size: stat.size, url: null });
+    if (!/\.bin$/i.test(name)) continue;
+    const fp = path.join(scanDir, name);
+    let stat;
+    try {
+      stat = fs.statSync(fp);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile() || stat.size < M.MIN_LAYOUT_LEN || stat.size > 65536) continue;
+    let sha = /^[0-9a-f]{64}\.bin$/i.test(name) ? name.slice(0, -4).toLowerCase() : null;
+    if (!sha) {
+      try {
+        const buf = fs.readFileSync(fp);
+        M.parseLayout(buf);
+        sha = sha256(buf);
+      } catch {
+        continue;
+      }
+    }
+    entries.push({ sha256: sha, size: stat.size, url: null });
   }
-  entries.sort((a, b) => a.sha256.localeCompare(b.sha256));
-  return { entries, label: `local:${dir}` };
+  const uniq = new Map();
+  for (const e of entries) if (!uniq.has(e.sha256)) uniq.set(e.sha256, e);
+  const sorted = [...uniq.values()].sort((a, b) => a.sha256.localeCompare(b.sha256));
+  if (!sorted.length) throw new PoolError('empty', `no valid licence blocks in local pool: ${scanDir}`);
+  return { entries: sorted, label: `local:${dir}` };
 }
 
 async function fetchLocalBlob(cfg, sha) {
@@ -483,6 +503,25 @@ async function fetchLocalBlob(cfg, sha) {
       throw new PoolError('io', `local pool read failed (${error.code})`);
     }
     return validateBlock(buf, sha, 'local');
+  }
+  // Arbitrary *.bin names (e.g. --license-dir with nulls-license-1.bin): match by content hash.
+  for (const scanDir of [licensesDir, dir]) {
+    let names;
+    try {
+      names = fs.readdirSync(scanDir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/\.bin$/i.test(name)) continue;
+      let buf;
+      try {
+        buf = fs.readFileSync(path.join(scanDir, name));
+      } catch {
+        continue;
+      }
+      if (buf.length >= 60 && sha256(buf) === sha) return validateBlock(buf, sha, 'local');
+    }
   }
   throw new PoolError('not-found', `local pool block ${sha.slice(0, 12)}… not found`);
 }

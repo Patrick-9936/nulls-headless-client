@@ -56,7 +56,7 @@
   "appPackage": "daniillnull.nulls.brawlstars",
   "apkSize": 1360688785,
   "clientLicensePath": "client-license.bin",
-  "autoUpdateLicense": true,
+  "autoUpdateLicense": false,
   "loginSeed": 1364747686,
   "loginConnectionValue": 32767,
   "loginCompressedBytesBase64": "AAAAAHicAwAAAAAB",

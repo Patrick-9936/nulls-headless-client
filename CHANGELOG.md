@@ -5,6 +5,34 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [0.5.6] — 2026-12-29
+
+### Добавлено
+- **Свои источники лицензии**: `--license-file PATH` (синоним `--license-path`; файл или папка),
+  `--license-dir DIR` (локальный пул `*.bin` с любыми именами, lease на аккаунт, burn+следующий
+  при `error=8/11`), `--license-apk FILE` (вырезать `0x544e3713` из APK seek-only в
+  `.runtime/licenses/apk-<sha16>.bin`), `--license-installed` (из установленной Null's Brawl через
+  `pm path daniillnull.nulls.brawlstars` → `.runtime/licenses/installed-<sha16>.bin`).
+  `lib/CLI.js` (`resolveExplicitLicense`), `lib/Play.js`, `utils/LicensePoolClient.js`
+  (локальная папка с произвольными `*.bin`). Исходный файл/APK никогда не изменяется;
+  при `LoginFailed error=8` явный блок не перезаписывается, в лог идёт причина и подсказка.
+- **Автообновление из публичного зеркала выключено по умолчанию** (`config.autoUpdateLicense: false`):
+  `LicenseFailed 8` больше не подтягивает общий мёртвый блок из `bs-apk-mirror` и не затирает
+  пользовательскую лицензию; `--auto-update` / `NULLS_AUTO_UPDATE_LICENSE=1` / config:true
+  включают его только для стандартного `client-license.bin` без своего источника.
+- **UDP-бои в `play`**: полноценный вход в матч с пуловым/локальным блоком (`--license-pool`,
+  `--license-pool-path/url`, `--license-path`), `--matchmake` с авто `create-room type 0` и
+  привязкой к свежему `24112` (игнор старых сессий, перепривязка контроллера), командный фильтр
+  врагов, супер по своему игроку, `--force-super`. Live: 273/273 кадров, свой персонаж жив,
+  координаты `(2550,9750)→(1975,6408)`, `inputAck 94`, `moves 33 / attacks 30 / supers 14 /
+  gadgets 9 / emotes 4 / hypercharges 4 / sprays 3`.
+- **Декодер v70.877**: полные тела всех 6 персонажей (`fullCharacterBodies=6/6`), live-проверка
+  182 projectile и 346 item-тел, `VisionSpectator` для Brawl TV (10 игроков Showdown 17×62 и
+  6 игроков LoadedDuoShowdown 21×33, `tileBits`/`gridAvailable`), таблицы карт; фикстуры
+  `vision-v70-live-projectiles.bin`, `vision-v70-brawltv-live*.bin`.
+- Тесты: `tests/license-source.test.js`, `tests/battle-play.test.js`, `battle-codec`/`battle`/
+  `brawltv*` 35/35, `license-*` 36/36.
+
 ## [0.5.5] — 2026-12-29
 
 ### Исправлено
