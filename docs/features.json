@@ -1,5 +1,5 @@
 {
-  "version": "0.5.6",
+  "version": "0.5.7",
   "date": "2026-12-28",
   "notes": "See VERIFICATION.md and VERIFICATION-v70.md for live checks and limits. Autonomous UDP play and the 20108 sandbox are experimental; Brawl TV flag1=true object lists and full projectile bodies remain heuristic.",
   "commands": [

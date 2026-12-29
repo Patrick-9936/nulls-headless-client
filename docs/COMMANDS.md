@@ -81,6 +81,7 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 | modes | `--mode BrawlBall`; каталог 468 карт из APK, доступность зависит от сервера |
 | ready / unready | состояние готовности своего участника |
 | matchmake | обычный подбор: `stage: queued` после 20405, `loading` после пакетов загрузки |
+| equip-brawler | `--brawler 16:5` (или имя/`16000005`) `[--code X...]` — выбор бойца: выходит из комнаты, шлёт `LogicSelectCharacterCommand` 525 (14102 v9), возвращается по коду и проверяет `brawler` в 24124 |
 | team-brawler | `--experimental --brawler Gunslinger` (имя из `data/brawlers.json`, `16000005` или `16:5`) `[--slot 0]`; 14375, подтверждение по TeamData |
 | cancel-matchmake | отменить активный подбор; подтверждение 20406 |
 

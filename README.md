@@ -159,6 +159,19 @@ node tools/fleet.js command --bot 1 --action leave-room
 (пакет 14375, экспериментальная: раскладка восстановлена из libg, живьём сервер её пока
 не подтвердил — см. [`docs/REQUESTS.md`](docs/REQUESTS.md)).
 
+### Выбор бойца в лобби
+
+```sh
+# выйти из комнаты, выбрать бойца (525) и вернуться по коду; проверяется по TeamData (24124)
+node Program.js equip-brawler --account accounts/koch.json --brawler 16:5 --code XABCQDL
+```
+
+`LogicSelectCharacterCommand` (525, `EndClientTurn 14102 v9`, тело `DataReference(16,index) + int8 0`)
+сервер применяет только вне команды; отправка 14354/14375 в лобби не меняет `members[own].brawler`.
+Команда `equip-brawler` сама делает `14353 leave-room → 525 → join-room --code → сверка 24124`.
+Покупка `560 LogicPurchaseBrawler` и прокачка `520` в v70 живым сервером пока не подтверждены
+(560 в тесте обрывает соединение), поэтому в этой версии их нет.
+
 ### Автономный бой (`play`) и UDP-инпуты
 
 `--battle-transport udp` включает боевой UDP-канал (через SOCKS5 или напрямую). Кадры
