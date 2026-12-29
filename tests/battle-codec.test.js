@@ -769,3 +769,91 @@ test('live v70 frames with projectiles and items decode all bodies (trimmed room
   const p186 = worlds[2].projectiles[0];
   assert.notDeepEqual([p185.x, p185.y], [p186.x, p186.y]);
 });
+
+function readRawBodies(name) {
+  const fs = require('node:fs'), path = require('node:path');
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures', name));
+  const out = [];
+  for (let o = 0; o < raw.length; ) {
+    const len = raw.readUInt32BE(o);
+    out.push(raw.subarray(o + 4, o + 4 + len));
+    o += 4 + len;
+  }
+  return out;
+}
+
+test('live 3v3 heist captures auto-detect player layout, objectives, mode, tiles and normalized state', () => {
+  for (const [name, ticks, ownId, ownOwner] of [
+    ['vision-v70-heist-3v3.bin', [1, 2, 3], 1000003, 19],
+    ['vision-v70-heist-3v3-b.bin', [30, 31, 32], 1000002, 18],
+  ]) {
+    let prev = null;
+    const bodies = readRawBodies(name);
+    assert.equal(bodies.length, 3);
+    for (let i = 0; i < bodies.length; i++) {
+      const w = V.decode(bodies[i], { tick: ticks[i], previous: prev || undefined });
+      assert.equal(w.decoded, true);
+      assert.equal(w.format, 'v70.877-full');
+      assert.ok(w.own, 'own character decoded');
+      assert.equal(w.own.id, ownId);
+      assert.equal(w.own.ownerIndex, ownOwner);
+      assert.equal(w.own.x, ownOwner === 19 ? 3750 : 3150);
+      assert.equal(w.own.y, 150);
+      assert.ok(w.own.hp > 0 && w.own.maxHp >= w.own.hp);
+      assert.equal(w.entities.length, 6);
+      assert.equal(w.fullCharacterBodies >= 5, true);
+      const ents = w.entities.filter((e) => e.brawlerName);
+      assert.equal(ents.length, 6);
+      const slots = ents.map((e) => e.ownerIndex & 15).sort((a, b) => a - b);
+      assert.deepEqual(slots, [0, 1, 2, 3, 4, 5]);
+      assert.ok(ents.every((e) => e.x >= 0 && e.x < 12000 && e.y >= 0 && e.y < 12000));
+      assert.equal(w.map.rect.join(','), '0,0,20,16');
+      assert.equal(w.map.tileFlagCount, 114);
+      assert.equal(w.map.tileBits.length, 114);
+      assert.equal(w.mode.modeVal, 100);
+      assert.equal(w.mode.modeVal2, 100);
+      assert.deepEqual(w.objectives.map((o) => o.name), ['Safe', 'Safe', 'Train1', 'Train2', 'Train3', 'Train0']);
+      assert.equal(w.state.players.length, 6);
+      assert.equal(w.state.mode.id, 21);
+      assert.deepEqual(w.state.mode.fields, { modeVal: 100, modeVal2: 100 });
+      assert.equal(w.state.objectives.length, 6);
+      assert.equal(w.state.entities.length, 6);
+      assert.ok(w.residual.bitsUsed > 0 && w.residual.bitsTotal === bodies[i].length * 8);
+      assert.ok(w.residual.trailingBits >= 0);
+      assert.equal(w.unknown.tileFlagsUnknown, true);
+      assert.equal(typeof w.state.players[0].superCharge, 'number');
+      prev = w;
+    }
+  }
+});
+
+test('late 3v3 capture emits move events and exposes residual/unknown counters', () => {
+  const bodies = readRawBodies('vision-v70-heist-3v3-late.bin');
+  assert.equal(bodies.length, 3);
+  let prev = null;
+  const ownPos = [];
+  const worlds = [];
+  for (let i = 0; i < bodies.length; i++) {
+    const w = V.decode(bodies[i], { tick: 196 + i, previous: prev || undefined });
+    assert.equal(w.decoded, true);
+    assert.equal(w.own.id, 1000003);
+    assert.ok(w.own.x > 0 && w.own.x < 12000);
+    assert.ok(w.own.y > 0 && w.own.y < 12000);
+    assert.ok(w.own.hp > 0);
+    assert.ok(w.entities.length >= 3);
+    assert.ok(w.objectives.some((o) => o.name === 'Safe'));
+    assert.ok(w.state.residual.bitsUsed > 0);
+    assert.ok(Array.isArray(w.events));
+    if (prev) {
+      const moves = w.events.filter((e) => e.type === 'move');
+      assert.ok(moves.some((e) => e.id === w.own.id));
+      assert.ok(moves.every((e) => e.tick === 196 + i));
+    }
+    ownPos.push([w.own.x, w.own.y]);
+    worlds.push(w);
+    prev = w;
+  }
+  assert.notDeepEqual(ownPos[0], ownPos[1]);
+  assert.notDeepEqual(ownPos[1], ownPos[2]);
+  assert.equal(worlds[0].state.entities.length, worlds[0].entities.length);
+});

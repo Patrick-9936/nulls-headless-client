@@ -337,3 +337,109 @@ HP 7800/7800 у своего, 7000/7000, 11400/11400 и т.д.; события `
 - Живой Brawl TV Showdown (10 игроков) использует карту 17×62 (`rect [0,0,16,61]`, 1615 флагов), которой нет в `maps-grids` v70 APK; `VisionSpectator` отдаёт `tileBits` и `tileFlagsUnknown:false`, но `gridAvailable:false`, координаты флагов только индексные (`{index,type:'flag'}`). 6-игровой Brawl TV (`LoadedDuoShowdown`, modeId 0x4e, rect `[0,0,20,32]`) сопоставляется с `Wanted_18` (355 бит, `gridAvailable:true`, флаг `{x:10,y:12,type:'destroyed'}`).
 - Ветка ширины 25×32 / rect `[0,0,24,31]` в `VisionSpectator` поддержана (widthCandidates 33/6-битные координаты + `findGridForRect`), но живого матча ровно с такой сеткой не наблюдалось; в `maps-grids` карт 25×32 нет.
 - HP персонажей в `VisionSpectator` по-прежнему ищется сканом `positiveVInt(5)` в окне после base (без точного разбора тела), поэтому у части сущностей (Showdown-боксы/мёртвые) возможны неточные hp/0.
+
+## 30.12.2026 — 3v3 matchmaking (Heist): player-status mask, own slot, mode 0x15 и полный state/events
+
+### Причина падений на live-кадрах 3v3
+
+Кадры из обычного матчмейкинга (24109, `flag1=false`, `baseFrame=-1`) не проходили
+`decodeV70()` из-за отличий контекста боя от дружеской комнаты/фикстур GemGrab:
+
+1. **Свой игрок не на слоте 0** и `ownId` — id персонажа, а не индекс списка: в матче
+   `ownId=1000003/1000002`, свой персонаж в списке объектов имеет `ownerIndex=19/18`
+   (низкий ниббл 3/2), а слот игрока в `fde688` — `ownSlot=3/2` (совпадает с
+   `ownId - 1000000` в этих кадрах, но проверяется и перебором).
+2. **Статус-компонент `f9a3a0` опционален per-player**: в `fde688` он читается только
+   при `*(player+0x250) != 0`. В live-кадре часть игроков не имеет этого указателя,
+   поэтому для корректного разбора нужна маска присутствия (`statusMask=0b110011` в
+   снятых кадрах; в старом кадре tick196 — `0b100011`). Раньше декодер всегда читал
+   статус для всех игроков и съезжал на 1–4 бита на игрока. Также добавлен
+   опциональный тег `0x3e` (`positiveVInt(4)` при `status+0x24==0x3a`) под флагом
+   `flags.status3a`.
+3. **Блок режима — 14 бит, а не 26**: в снятых 3v3-кадрах после игроков идут два
+   `pi7` (mode id 0x15/0x1a; значения `100,100`) либо `pi10+pi2+pi2` (0x24).
+   Автоподбор перебирает совместимые mode-id; для кадров выбран modeId `21`
+   (`modeVal=100`, `modeVal2=100` — состояние обеих сторон/объективов).
+4. **Карта и объектный список Heist**: rect `[0,0,20,16]` (21×17, ветка width<22),
+   `tileStart=560`, 114 бит флагов плиток (в кадре все нули), `postStart=674`,
+   `n05/n139/n13b=0`, `o174=0` при `strictZero`. В объектном списке **12 ведущих
+   character-объектов**: 6 игроков (dataRef 23 Ninja, 0 ShotgunGirl, 5 Cactus,
+   6 Barkeep, 43 Enrager, 11 Undertaker) + 2 `Safe` (123) + 4 `Train*`
+   (312/313/314/286). Старый `validatePostAt` ограничивал число персонажей
+   `PLAYER_COUNT+2=8` и dataRef≤300, поэтому отбрасывал настоящий пост-заголовок;
+   лимит поднят до 32 character-объектов и dataRef≤4095. `oftenZero` в пост-заголовке
+   канонический (`strictZero`), с fallback на неканонический; эффекты `fde504` всегда
+   читают DataRef после `bool 0x13f`; `field175` — `bool + intValue(1)`.
+5. **Персонажи-игроки**: база может не иметь skin DataRef (`skin=null`), но у
+   живых игроков `skin!=null`, `z=0`, `w2=0`, `w4=10`; игроки находятся
+   последовательным сканом с контролем свободного слота/owner и тела декодируются
+   по цели следующей базы. Character-объекты карты (`Safe`/`Train*`) выносятся в
+   `objectives` и не попадают в `entities`, если их тело не декодировано.
+6. **Исправлены mode-dependent поля `0x15b`**: 0x4b — `pi5`, `{6,0x43,0x48}` — `pi4`,
+   0x27 — `pi6`, 0x22 — `pi4`; 0x45 больше не читается (раньше была лишняя ветка).
+
+### Автодетект и нормализация
+
+- `decodeV70()` теперь тонкая обёртка над `decodeV70Core()`: пробует кэш
+  (`world._v70Cfg` / `meta.previous._v70Cfg`), явные meta, дефолтную раскладку
+  (`ownSlot=0, modeId=0, statusMask=0x3f` — дружеские фикстуры), затем 3v3-эвристику
+  `ownSlot` по `ownId` и `modeId in [21,26,36,16,...]` с масками статуса
+  `0x33/0x23/0x3f`, затем расширенный перебор. Успешная конфигурация кэшируется в
+  `world._v70Cfg`, поэтому последующие кадры декодируются без перебора. Для
+  legacy-меты (`variation/rounds`) обёртка сразу идёт в старую ветку, не тратя время
+  на автопоиск.
+- `world.state = normalizeWorld(world)` (экспорт `normalizeWorld`) отдаёт
+  нормализованный снимок: `mode {id, fields, winnerFlag, winner, mapObjects, effects}`,
+  `map` (rect, `tileBits`, `tileSetIndices`, `tileFlagCount`), `players` (super/overcharge/
+  chargeType, hp/maxHp, skills, buffs, status, attachments, raw-поля игрока),
+  `entities` (персонажи), `objectives` (Safe/Train*), `items`, `projectiles`,
+  `areaEffects`, `objects`, `events`, `residual`, `unknown`.
+- `world.events` (с `tick`): `spawn/move/damage/heal/death/revive/despawn` для
+  персонажей и `spawn/despawn/move/item_change` для object-list объектов
+  (item/projectile/areaEffect/objective); kill-attribution сервер в кадре не передаёт.
+- `world.residual` / `world.unknown`: `bitsUsed/bitsTotal/trailingBits`, границы тел,
+  число map-объектов/эффектов/status-записей, `tileFlagsUnknown`, сырые mode-поля и
+  маска отсутствующих статус-компонентов. Это делает видимыми любые неразобранные
+  хвосты вместо молчаливого отбрасывания.
+
+### Офлайн-проверка на живых кадрах 30.12.2026
+
+- `~/nulls-bots/vision-fail-bratan-{1,2,3}.bin` (tick 1..3, 421–423 B, ownId 1000003):
+  `ownId=1000003`, свой `ownerIndex=19` (Barkeep), `x=3750,y=150`, HP 7800/7800;
+  6 персонажей-игроков: `owner 0` 2550,9750 (Ninja, HP8000), `17` 2550,150
+  (ShotgunGirl, 7800), `18` 3150,150 (Cactus, 7800), `19` 3750,150 (Barkeep, 7800),
+  `4` 3150,9750 (Enrager, 8000), `5` 3750,9750 (Undertaker, 8000); mode 21
+  (`modeVal=100,modeVal2=100`), rect `[0,0,20,16]`, 114 tile bits (все 0),
+  objectives `Safe,Safe,Train1,Train2,Train3,Train0`, 6 тел/6 full body.
+- `~/nulls-bots/vision-fail-koch-{30,31,32}.bin` (tick 30..32, 424 B, ownId 1000002):
+  свой `ownerIndex=18` (Cactus), `x=3150,y=150`, HP 7800/7800; те же 6 игроков,
+  mode/rect/objectives/114 tile bits идентичны.
+- `~/nulls-bots/vision-fail-koch-{196,197,198}.bin` (512–516 B, ownId 1000003):
+  свой Cactus движется `454,877 → 476,907 → 498,938`, HP 3000; 3 живых
+  player-character + map objectives; события `move` для `1000002/1000003/1000004`
+  на тиках 197/198; `residual` показывает `bitsUsed/trailingBits`.
+- Старые файлы `vision-fail-koch-{1,2,3}.bin` (~1021–1023 B) из предыдущей сессии
+  не соответствуют полной v70-схеме (не находится валидный object-list/пост-хвост)
+  и уходят в legacy-error; они не включены в golden-фикстуры.
+- Golden-фикстуры добавлены: `tests/fixtures/vision-v70-heist-3v3.bin`,
+  `vision-v70-heist-3v3-b.bin`, `vision-v70-heist-3v3-late.bin` (raw body-кадры
+  с 4-байтным BE префиксом длины); тесты в `tests/battle-codec.test.js` проверяют
+  auto-детект, own/target координаты, owners, HP, objectives, mode, tileBits,
+  `world.state`, `residual/unknown` и `move`-события. Полный набор:
+  `NODE_OPTIONS=--max-old-space-size=384 node --test tests/battle-codec.test.js tests/battle.test.js`
+  — **23/23 pass** (дружеские GemGrab/Showdown/live-projectile фикстуры не сломаны).
+
+### Что остаётся ограниченным
+
+- В живых кадрах Heist тела `Safe`/`Train*` (character-класс, но не бойцы) пока не
+  декодируются побитово в `characters`; они присутствуют в `objects`/`objectives`
+  с dataRef/именем/id, но без координат тела (координаты карты-объектива не
+  подтверждены отдельным golden-вектором).
+- Attacker/жертва для `death` не передаются в 24109 (есть только `death`/`revive`
+  и diff hp/позиции); при наличии kill-feed в других режимах он остаётся пустым,
+  пока не встретится живой кадр с ним.
+- Семантика полей mode-блока (score/timer/gem/ball/zone) зависит от modeId из
+  контекста 20559; в кадрах без meta modeId подбирается по длине блока (21/26/36
+  неразличимы по битовой раскладке), сырые поля всегда доступны в `mode.fields`.
+- Старые 1021–1023-байтные `vision-fail-koch-{1,2,3}.bin` не декодируются v70
+  (вероятно, другой/повреждённый снимок предыдущей сессии).
