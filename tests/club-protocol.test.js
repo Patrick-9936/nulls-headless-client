@@ -3,6 +3,7 @@ const test = require('node:test'),
 const fs = require('node:fs'),
   path = require('node:path');
 const Club = require('../utils/ClubProtocol'),
+  Protocol = require('../lib/Protocol'),
   ByteStream = require('../DataStream/ByteStream');
 const fixture = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', n));
 test('Nulls club membership and detail fixtures decode the confirmed club', () => {
@@ -32,4 +33,27 @@ test('Create club includes a valid region and join encodes the exact club ID', (
   assert.deepEqual(s.readLong(), { hi: 0, lo: 48607939 });
   assert.equal(s.readBoolean(), false);
   assert.equal(s.remaining(), 0);
+});
+
+
+test('Create club encodes requested region aliases and default account region', () => {
+  for (const [region, index] of [
+    ['TR', 239],
+    ['tr', 239],
+    ['KZ', 125],
+    ['KE', 126],
+    ['14:239', 239],
+    ['239', 239],
+    ['Turkey', 239],
+  ]) {
+    const s = new ByteStream();
+    s.set(Protocol.encode('create-club', { clubName: 'RegionAlias', region }).payload);
+    assert.equal(s.readString(), 'RegionAlias');
+    assert.equal(s.readString(), '');
+    assert.equal(s.readVInt(), 8);
+    assert.equal(s.readVInt(), 0);
+    assert.equal(s.readVInt(), 14);
+    assert.equal(s.readVInt(), index, String(region));
+  }
+  assert.throws(() => Protocol.encode('create-club', { clubName: 'X', region: 'ZZ' }), /Неизвестный регион/);
 });

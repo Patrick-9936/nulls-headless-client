@@ -8,9 +8,9 @@
 
 | Команда | Параметры / результат |
 |---|---|
-| create-account | `--name 'Бот' [--region KZ] --account accounts/new.json --once`; отдельный новый файл, регион применяется после входа |
+| create-account | `--name 'Бот' [--region KZ] --account accounts/new.json --once`; отдельный новый файл, регион применяется после входа и сохраняется в аккаунт (`country`, `region`, `countryVerified`) |
 | login | повторный вход, без `--once` удерживает сессию |
-| account-region | `--region US` / `KZ` / `Kazakhstan` / `125` / `14:125`; 12998 → 24178/0, затем сверка страны в Home |
+| account-region | `--region US` / `KZ` / `Kazakhstan` / `125` / `14:125` `[--no-verify]`; 12998 → 24178/0, затем сверка страны в Home; страна/регион сохраняются в файл аккаунта |
 | account-info | публичный тег, имя, сохранённый клуб без токена |
 | friend | `--tag '#TAG'`; отправить заявку по игровому тегу |
 | accept-friend | `--tag '#TAG'`; проверяет relationship=4 |
@@ -35,9 +35,9 @@ node Program.js account-region --account accounts/bot-1.json --region 14:249 --n
 node Program.js create-account --account accounts/new.json --name 'Бот' --region KE --once
 ```
 
-`--region` принимает код страны (`KZ`, `KE`), `DisplayName` (`Kazakhstan`), индекс (`125`) или ссылку `14:N`. Неизвестное значение даёт ошибку со списком стран; каталог — `node Program.js regions`.
+`--region` принимает код страны (`KZ`, `KE`, `TR`), `DisplayName` (`Kazakhstan`), индекс (`125`) или ссылку `14:N` (`14:239`). Неизвестное значение даёт ошибку со списком стран; каталог — `node Program.js regions`.
 
-Пакет 12998 несёт только `DataReference` класса 14: VInt класс + VInt индекс. Ответ 24178 — VInt код + `DataReference`. После кода 0 и совпавшей ссылки клиент перезапрашивает Home и сверяет страну: в ответе `countryVerified` и `homeCountry`. `--no-verify` отключает сверку; у постоянного бота fleet переподключение выполняется только с явным `--verify`, чтобы не обрывать сессию. Код отказа сервера попадает в текст ошибки.
+Пакет 12998 несёт только `DataReference` класса 14: VInt класс + VInt индекс. Ответ 24178 — VInt код + `DataReference`. После кода 0 и совпавшей ссылки клиент перезапрашивает Home и сверяет страну: в ответе `countryVerified` и `homeCountry`; в файл аккаунта пишутся `country`, `region` и `countryVerified`. `--no-verify` отключает сверку; `--verify` заставляет переподключиться даже постоянного бота fleet (по умолчанию fleet не переподключается, чтобы не обрывать сессию). Код отказа сервера попадает в текст ошибки. Live: `create-account --region TR` → 24178 `14:239`/0, Home `TR`, `countryVerified:true`; `account-region --region KZ` → Home `KZ`.
 
 `LoginOk.countryCode` — страна по IP: после смены региона она остаётся прежней (в живой проверке `RU`). Ориентироваться на неё нельзя; фактическая страна аккаунта — в HomeData рядом с хостом региона. `create-account --region` применяет и проверяет регион сам, уже после подтверждения ника и Home.
 
@@ -45,8 +45,8 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 
 | Команда | Параметры |
 |---|---|
-| create-club | `--club-name 'Название'` `--region TR` (по умолчанию — страна аккаунта; раньше жёстко KZ 14:125) |
-| join-club | `--club-tag '#TAG'` |
+| create-club | `--club-name 'Название'` `[--region TR]` (по умолчанию — страна аккаунта из Home/аккаунта, не жёстко KZ); проверяет регион в 24301/24399: `region`, `requestedRegion`, `country`, `secondaryName`, `regionVerified` |
+| join-club | `--club-tag '#TAG'`; в результате `region`/`country`/`club.region` выводятся из `24399` (`region` или `secondaryName`) |
 | leave-club | без параметров |
 | club-info | `--club-tag '#TAG'` или текущий клуб |
 | club-members | список участников, теги, роли |
@@ -58,12 +58,14 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 | club-answer | `--tag "#TAG" --accept=true\|false` или `--entry-id hi:lo` |
 | club-description | `--description 'Текст'` |
 | club-trophies | `--required-trophies 10000`; произвольные значения сервер может нормализовать |
-| club-settings | `--description TEXT --type 1 --required-trophies 0 --family-friendly false`; type: 1 открытый, 2 по приглашению, 3 закрытый |
+| club-settings | `--description TEXT --type 1 --required-trophies 0 --family-friendly false [--region TR|14:239|239]`; type: 1 открытый, 2 по приглашению, 3 закрытый |
 | club-promote / club-demote | `--tag '#TAG'`; порядок member → senior → vice → president |
 | club-role | `--tag '#TAG' --role member|senior|vice|president`; президентство требует явного выбора |
 | club-kick | `--tag '#TAG' [--text 'Причина']` |
 
-Изменения требуют полномочий аккаунта. Настройки сначала читаются, остальные поля сохраняются. Порог 0 и 10000 проверен; 200 сервер не применил. `--badge 8:N` и `--region 14:N` проверяются по свежему ответу сервера; каталоги: `club-badges` и `regions`. При изменении других полей прочитанная страна клуба сохраняется.
+Изменения требуют полномочий аккаунта. Настройки сначала читаются, остальные поля сохраняются. Порог 0 и 10000 проверен; 200 сервер не применил. `--badge 8:N` и `--region` (код страны `TR`/`KZ`/`KE`, `DisplayName`, индекс или `14:N`) проверяются по свежему ответу 24301; каталоги: `club-badges` и `regions`. При изменении других полей прочитанная страна клуба сохраняется.
+
+Сервер клуба хранит регион в `24301/24399` как `secondaryName` (код страны, например `TR`/`KZ`), а `region` DataReference обычно пустой (`null`); клиент сверяет оба поля. Live: `create-club --region TR` → `24301 secondaryName:"TR"`, `regionVerified:true`; `club-settings --region KZ` → `24316`/`24301 secondaryName:"KZ"`, `regionApplied:true`. Если сервер всё же не отразил запрошенный регион, `club-settings` возвращает `confirmed:true, regionApplied:false` и `warning` с советом задать регион при создании клуба.
 
 ## Лобби, карта и подбор
 

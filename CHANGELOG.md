@@ -5,6 +5,29 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Исправлено
+- **Регион аккаунта и клуба** (`lib/Actions.js`, `lib/Args.js`, `lib/Client.js`):
+  - `create-account --region XX` и `account-region --region XX` сохраняют подтверждённые
+    `country`, `region` и `countryVerified` в файл аккаунта; `LoginOk/Home` также обновляет
+    `account.country`. `--verify`/`--no-verify` теперь настоящие булевы флаги CLI (раньше парсер
+    требовал для них значение).
+  - `create-club` без `--region` берёт страну из `homeRegion` или сохранённого `account.country`
+    (не жёстко KZ); после 24399 читает 24301 и сверяет регион (`requestedRegion`, `region`,
+    `country`, `secondaryName`, `regionVerified`), понимая, что сервер отдаёт страну клуба в
+    `secondaryName` (`TR`/`KZ`), а `region` DataReference может быть `null`.
+  - `club-settings --region` принимает код страны/`DisplayName`/индекс/`14:N` (раньше `TR`
+    падал как нечисло), берёт регион по умолчанию из клуба/аккаунта, подтверждает изменение по
+    24301 и при игнорировании сервером возвращает `regionApplied:false` + `warning`.
+  - `join-club` показывает эффективный регион клуба из `24399` (`region`, `country`, `club.region`).
+- Тесты: `account-region`, `home-region`, `club-protocol` (+ регрессии на флаги, сохранение
+  региона, default-регион клуба, `secondaryName`, `club-settings --region`, `join-club`).
+- Live v70.877: `create-account --region TR` → `24178` `14:239/0`, Home `TR`,
+  `countryVerified:true`; `account-region --region KZ` → Home `KZ`, `countryVerified:true`;
+  `create-club --region TR` → `24301 secondaryName:"TR"`; `club-settings --region KZ` →
+  `24301 secondaryName:"KZ"`.
+
 ## [0.5.7] — 2026-12-30
 
 ### Добавлено

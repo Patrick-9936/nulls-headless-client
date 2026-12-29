@@ -4,6 +4,7 @@ const P = require('../lib/Protocol');
 const D = require('../lib/Decode');
 const A = require('../lib/Actions');
 const HomeRegion = require('../lib/HomeRegion');
+const Args = require('../lib/Args');
 
 // HomeData: u32 2, код страны, u32 длина, хост. Вокруг — мусор, как в живом пакете.
 function home(country, host = 'nulls.gg', prefix = Buffer.from([0x00, 0x00, 0x02, 0x00])) {
@@ -33,6 +34,10 @@ function fakeClient({ homeData = home('RU'), afterReconnect = null, code = 0 } =
     async reconnect() {
       calls.push({ type: 'reconnect' });
       if (afterReconnect) this.home = afterReconnect;
+    },
+    save() {
+      calls.push({ type: 'save' });
+      this.saved = (this.saved || 0) + 1;
     },
   };
   return client;
@@ -92,7 +97,7 @@ test('подтверждение: код 0 и та же ссылка, стран
   const result = await A.execute(client, 'account-region', { region: 'KZ' });
   assert.deepEqual(
     client.calls.map((c) => c.type),
-    ['request', 'reconnect'],
+    ['request', 'reconnect', 'save'],
   );
   assert.equal(client.calls[0].args.region.index, 125);
   assert.deepEqual(result.region, { class: 14, index: 125 });
@@ -107,7 +112,7 @@ test('совпавший Home не требует переподключения
   const result = await A.execute(current, 'account-region', { region: 'KZ' });
   assert.deepEqual(
     current.calls.map((c) => c.type),
-    ['request'],
+    ['request', 'save'],
   );
   assert.equal(result.countryVerified, true);
   const skipped = fakeClient({ homeData: home('RU') });
@@ -122,7 +127,7 @@ test('постоянный бот fleet не переподключается б
   const result = await A.execute(client, 'account-region', { region: 'KZ' });
   assert.deepEqual(
     client.calls.map((c) => c.type),
-    ['request'],
+    ['request', 'save'],
   );
   assert.equal(result.countryVerified, false);
   assert.match(result.note, /fleet/);
@@ -131,7 +136,7 @@ test('постоянный бот fleet не переподключается б
   const checked = await A.execute(explicit, 'account-region', { region: 'KZ', verify: true });
   assert.deepEqual(
     explicit.calls.map((c) => c.type),
-    ['request', 'reconnect'],
+    ['request', 'reconnect', 'save'],
   );
   assert.equal(checked.countryVerified, true);
 });
@@ -163,7 +168,7 @@ test('create-account с --region применяет регион после вх
   const result = await A.execute(client, 'create-account', { region: 'KZ', name: 'Probe' });
   assert.deepEqual(
     client.calls.map((c) => c.type),
-    ['request', 'reconnect'],
+    ['request', 'reconnect', 'save'],
   );
   assert.equal(client.calls[0].command, 'account-region');
   assert.equal(result.command, 'create-account');
@@ -171,8 +176,224 @@ test('create-account с --region применяет регион после вх
   assert.equal(result.country, 'KZ');
   assert.equal(result.countryVerified, true);
   assert.equal(result.account.name, 'Probe');
+  assert.equal(result.account.country, 'KZ');
+  assert.deepEqual(result.account.region, { class: 14, index: 125 });
+  assert.equal(client.account.country, 'KZ');
+  assert.deepEqual(client.account.region, { class: 14, index: 125 });
+  assert.equal(client.account.countryVerified, true);
+  assert.equal(client.saved, 1);
   const plain = fakeClient();
   const login = await A.execute(plain, 'create-account', { name: 'Probe' });
   assert.deepEqual(plain.calls, []);
   assert.equal(login.confirmed, true);
 });
+
+
+test('CLI --no-verify и --verify разбираются как булевы флаги', () => {
+  assert.equal(Args.parse(['--region', 'KZ', '--no-verify']).options.verify, false);
+  assert.equal(Args.parse(['--region', 'KZ', '--verify']).options.verify, true);
+  assert.equal(Args.parse(['--region', 'KZ']).options.verify, undefined);
+});
+
+test('create-club по умолчанию берёт страну аккаунта, а не KZ', async () => {
+  const calls = [];
+  const client = {
+    account: { hi: 0, lo: 1, country: 'KZ' },
+    homeRegion: { country: 'TR' },
+    club: null,
+    clubInfo: null,
+    async request(command, args) {
+      calls.push({ command, args: { ...args } });
+      if (command === 'create-club') {
+        this.club = { hi: 0, lo: 2, name: args.clubName, region: null, secondaryName: args.region };
+        return { confirmed: true, response: 24399 };
+      }
+      if (command === 'club-info') {
+        this.clubInfo = {
+          hi: 0,
+          lo: 2,
+          name: 'ProbeClub',
+          region: null,
+          secondaryName: 'TR',
+          badge: { class: 8, index: 0 },
+          type: 1,
+          requiredTrophies: 0,
+          familyFriendly: false,
+          complete: true,
+          description: '',
+          members: [],
+        };
+        return { confirmed: true, response: 24301 };
+      }
+      throw new Error(`unexpected ${command}`);
+    },
+  };
+  const result = await A.execute(client, 'create-club', { clubName: 'ProbeClub' });
+  assert.deepEqual(calls[0].args.region, 'TR');
+  assert.deepEqual(result.requestedRegion, { class: 14, index: 239 });
+  assert.deepEqual(result.region, { class: 14, index: 239 });
+  assert.equal(result.country, 'TR');
+  assert.equal(result.regionVerified, true);
+  assert.equal(result.warning, undefined);
+  // Без homeRegion (например, после повторного входа без Home) — сохранённая страна аккаунта.
+  const other = fakeCreateClubClient({ accountCountry: 'KE', secondaryName: 'KE' });
+  const kz = await A.execute(other, 'create-club', { clubName: 'KenyaClub' });
+  assert.deepEqual(other.calls[0].args.region, 'KE');
+  assert.equal(kz.country, 'KE');
+  assert.equal(kz.regionVerified, true);
+});
+
+test('create-club отклоняет регион, отличный от запрошенного', async () => {
+  const client = fakeCreateClubClient({ accountCountry: 'KZ', secondaryName: 'KZ' });
+  await assert.rejects(
+    () => A.execute(client, 'create-club', { clubName: 'Wrong', region: 'TR' }),
+    /создал клуб в регионе KZ.*вместо TR/,
+  );
+});
+
+test('club-settings принимает код страны и сохраняет регион из secondaryName', async () => {
+  const client = fakeClubSettingsClient({ secondaryName: 'TR' });
+  const result = await A.execute(client, 'club-settings', { description: 'new desc' });
+  assert.equal(result.confirmed, true);
+  assert.equal(result.warning, undefined);
+  assert.equal(client.messaging.sent[0].settings.description, 'new desc');
+  assert.deepEqual(client.messaging.sent[0].settings.region, { class: 14, index: 239 });
+
+  const changed = fakeClubSettingsClient({ secondaryName: 'TR', applyRegion: 'KZ' });
+  const update = await A.execute(changed, 'club-settings', { region: 'KZ' });
+  assert.equal(update.confirmed, true);
+  assert.deepEqual(changed.messaging.sent[0].settings.region, { class: 14, index: 125 });
+  assert.deepEqual(update.region, { class: 14, index: 125 });
+  assert.equal(update.regionApplied, true);
+});
+
+test('club-settings без --region берёт регион из страны аккаунта, если у клуба нет secondaryName', async () => {
+  const client = fakeClubSettingsClient({ secondaryName: '', accountCountry: 'KE' });
+  const result = await A.execute(client, 'club-settings', { description: 'x' });
+  assert.equal(result.confirmed, true);
+  assert.deepEqual(client.messaging.sent[0].settings.region, { class: 14, index: 126 });
+});
+
+test('club-settings с --region предупреждает, если сервер не изменил регион', async () => {
+  const client = fakeClubSettingsClient({ secondaryName: 'TR', ignoreRegion: true });
+  const result = await A.execute(client, 'club-settings', { region: 'KZ' });
+  assert.equal(result.confirmed, true);
+  assert.equal(result.regionApplied, false);
+  assert.deepEqual(result.requestedRegion, { class: 14, index: 125 });
+  assert.match(result.warning, /14316 регион не применяет/);
+  assert.match(result.warning, /create-club --region KZ/);
+});
+
+test('join-club показывает регион клуба из secondaryName', async () => {
+  const client = {
+    account: { hi: 0, lo: 1, club: null },
+    club: null,
+    async request(command, args) {
+      if (command !== 'join-club') throw new Error(`unexpected ${command}`);
+      this.club = { hi: 0, lo: 9, name: 'JoinedClub', region: null, secondaryName: 'TR' };
+      return { confirmed: true, response: 24399 };
+    },
+  };
+  const result = await A.execute(client, 'join-club', { clubTag: { hi: 0, lo: 9 } });
+  assert.equal(result.confirmed, true);
+  assert.deepEqual(result.region, { class: 14, index: 239 });
+  assert.equal(result.country, 'TR');
+  assert.deepEqual(result.club.region, { class: 14, index: 239 });
+  assert.equal(result.club.secondaryName, 'TR');
+});
+
+function fakeCreateClubClient({ accountCountry, secondaryName }) {
+  const calls = [];
+  return {
+    calls,
+    account: { hi: 0, lo: 1, country: accountCountry },
+    homeRegion: null,
+    club: null,
+    clubInfo: null,
+    async request(command, args) {
+      calls.push({ command, args: { ...args } });
+      if (command === 'create-club') {
+        this.club = { hi: 0, lo: 2, name: args.clubName, region: null, secondaryName };
+        return { confirmed: true, response: 24399 };
+      }
+      if (command === 'club-info') {
+        this.clubInfo = {
+          hi: 0,
+          lo: 2,
+          name: 'Club',
+          region: null,
+          secondaryName,
+          badge: { class: 8, index: 0 },
+          type: 1,
+          requiredTrophies: 0,
+          familyFriendly: false,
+          complete: true,
+          description: '',
+          members: [],
+        };
+        return { confirmed: true, response: 24301 };
+      }
+      throw new Error(`unexpected ${command}`);
+    },
+  };
+}
+
+function fakeClubSettingsClient({ secondaryName, accountCountry = 'KZ', applyRegion = null, ignoreRegion = false }) {
+  const client = {
+    account: { hi: 0, lo: 1, country: accountCountry },
+    homeRegion: null,
+    club: { hi: 0, lo: 2, name: 'Club' },
+    clubInfo: null,
+    messaging: {
+      sent: [],
+      send() {
+        const settings = client.messaging.sent[client.messaging.sent.length - 1].settings;
+        if (applyRegion && !ignoreRegion) client.clubInfo.secondaryName = applyRegion;
+        else if (!ignoreRegion && !client.clubInfo.secondaryName && settings.region) {
+          const entry = require('../data/regions.json').find((r) => r.index === settings.region.index);
+          client.clubInfo.secondaryName = entry?.Name || '';
+        }
+        client.clubInfo.description = settings.description;
+      },
+    },
+    async request(command, args) {
+      if (command === 'club-info') {
+        if (!this.clubInfo)
+          this.clubInfo = {
+            hi: 0,
+            lo: 2,
+            name: 'Club',
+            region: null,
+            secondaryName,
+            badge: { class: 8, index: 0 },
+            type: 1,
+            requiredTrophies: 0,
+            familyFriendly: false,
+            complete: true,
+            description: 'old',
+            members: [],
+          };
+        return { confirmed: true, response: 24301 };
+      }
+      throw new Error(`unexpected ${command}`);
+    },
+  };
+  const send = client.messaging.send;
+  client.messaging.send = (id, payload, version) => {
+    // Декодируем исходящий 14316, чтобы проверить выбранный регион.
+    const S = require('../DataStream/ByteStream');
+    const s = new S();
+    s.set(payload);
+    const settings = {
+      description: s.readString(),
+      badge: P.readReference(s),
+      region: P.readReference(s),
+      type: s.readVInt(),
+      requiredTrophies: s.readVInt(),
+      familyFriendly: s.readBoolean(),
+    };
+    client.messaging.sent.push({ id, settings });
+    send();
+  };
+  return client;
+}
