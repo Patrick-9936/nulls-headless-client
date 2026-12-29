@@ -144,6 +144,8 @@ Fleet: `start`, `run` (на переднем плане), `status`, `stop`, `com
 
 ## Лицензия и автообновление
 
+`--license-pool` работает для всех сетевых команд (`login`, `create-account`, `create-room`, `join-room`, `play`, `brawl-tv`, `spectate`, …), а не только для входа. Общий публичный `client-license.bin` сервер может заблокировать (`LoginFailed error=8`) — используйте приватный пул (`LICENSE_POOL_TOKEN`).
+
 ```sh
 node tools/update-license.js --json              # статус без записи
 node tools/update-license.js --check             # 0 свежая, 1 устарела, 2 ошибка/зеркало недоступно
