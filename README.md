@@ -309,6 +309,61 @@ sh tools/update-license.sh                       # обёртка для cron с
 - `--json` печатает один объект результата: `ok`, `status` (`fresh|updated|available|offline|error`),
   `changed`, `wrote`, `cached`, `skippedNetwork`, `licence_size`, `licence_head`, `mirror`, `error`.
 
+## Приватный пул лицензий
+
+Публичный `client-license.bin` (`35183bb4…`) одинаков у всех и лежит в открытом
+репозитории, поэтому его стоит считать рискованным/публичным. Приватный пул в
+`Patrick-9936/nb-fresh` (`licenses/index.json` + `licenses/<sha256>.bin`) даёт каждому
+аккаунту отдельный подлинный 696-байтный блок (`0x544e3713`).
+
+```sh
+# GitHub API приватного репозитория; токен только из env/config
+LICENSE_POOL_TOKEN=$(gh auth token) NULLS_LICENSE_POOL=1 \
+  node Program.js login --account accounts/bot-1.json --once --license-pool
+
+# локальная копия пула / .runtime/license-pool
+node Program.js login --account accounts/bot-1.json --once --license-pool --license-pool-path .runtime/license-pool
+
+# будущий VPS/Worker: JSON {licenses:[{sha256,url?}]} или прямой 696-байтный ответ
+node Program.js login --account accounts/bot-1.json --once --license-pool \
+  --license-pool-url https://pool.example/licenses.json
+
+node tools/license-pool-fetch.js list --json       # npm run license:pool:fetch
+node tools/license-pool-fetch.js lease --account accounts/bot-1.json --json
+```
+
+- Включается `--license-pool`, `config.licensePool` (`true` или объект) или
+  `NULLS_LICENSE_POOL=1` (не-булево значение — путь локального пула). По умолчанию
+  выключен; `--no-license-pool` выключает явно.
+- Флаги/env: `--license-pool-repo` (`LICENSE_POOL_REPO`, default `Patrick-9936/nb-fresh`),
+  `--license-pool-dir` (`LICENSE_POOL_DIR`, default `licenses`), `--license-pool-ref`
+  (`LICENSE_POOL_REF`, default `main`), `--license-pool-format raw|base64`
+  (`LICENSE_POOL_FORMAT`), `--license-pool-url` (`LICENSE_POOL_URL`),
+  `--license-pool-path` (`LICENSE_POOL_PATH`), `--license-pool-timeout`
+  (`LICENSE_POOL_TIMEOUT_MS`, default 8000), `--license-pool-rotation SEC`
+  (`LICENSE_POOL_ROTATION`, `config.licensePoolRotation`), `--license-rotate`.
+- Токен: `LICENSE_POOL_TOKEN` → `config.licensePoolToken`/`licensePool.token` →
+  `GITHUB_TOKEN` → `GH_TOKEN`. Флага для токена нет; в логи/JSON/ошибки он не
+  попадает. Анонимный GitHub API — 60 req/h, с токеном — 5000 req/h; список и блок
+  кэшируются, повторный вход того же аккаунта сеть не трогает.
+- Аренда детерминированная по ключу аккаунта (`hi`/`lo`, deviceId, путь файла):
+  `.runtime/license-leases/<account-key>.json` + `.runtime/licenses/<sha>.bin` (0600).
+  Публичный блок (sha локального `client-license.bin`, `35183bb4…` есть и в пуле)
+  не арендуется и не переиспользуется, пока жив любой другой блок пула.
+  Ротация — `--license-rotate` или TTL (`--license-pool-rotation`). При
+  `LoginFailed error=8/11` арендованный блок пишется в
+  `.runtime/license-pool-burned.json`, в лог идут
+  `[license] block <sha> burned (error=8), leasing next` и
+  `[license] leased <sha> from pool …`, затем один повтор входа с другим блоком
+  (без циклов). Нет живых блоков — fallback на автообновление зеркала (или исходная
+  ошибка); нет токена/сети/пула — предупреждение `[license] pool unavailable: … —
+  using local client-license.bin` и вход по локальному блоку.
+- `LoginFailed error=8/11` на общем `client-license.bin` (без пула) по-прежнему
+  обрабатывается автообновлением из зеркала.
+
+Подробности: [`docs/LICENSE-SOURCE.md`](docs/LICENSE-SOURCE.md) → «Клиентский приватный
+пул (0.5.3)», `docs/COMMANDS.md`, `tests/license-pool-client.test.js`.
+
 ## Прокси
 
 ```sh

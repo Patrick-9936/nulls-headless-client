@@ -663,3 +663,123 @@ issueTime `1798500591365`). `C4` (перешифровка A без измене
 подлинных блоков и пополнение через GitHub Actions (`bs-apk-mirror`/`nb-fresh`).
 Открывать тему заново имеет смысл только при смене формата блока/новых полях,
 повторе nonce/ключа/B или утечке серверного ключа/исходников Worker.
+
+## Клиентский приватный пул (0.5.3)
+
+Date: 2026-12-29. Модуль: `utils/LicensePoolClient.js`; инструмент:
+`tools/license-pool-fetch.js` (npm `license:pool:fetch`, `license:pool:lease`);
+интеграция: `lib/CLI.js` (`login`/`create-account`), `lib/Args.js`.
+
+Публичный `client-license.bin` (`35183bb4…`) сейчас одинаков у всех и лежит в
+открытом репозитории — его следует считать рискованным/публичным. Приватный пул
+в `Patrick-9936/nb-fresh` (`licenses/index.json` + `licenses/<sha256>.bin`,
+10 подлинных блоков, commit `45c6fa8`) даёт каждому аккаунту отдельный блок.
+Пока `client-license.bin` не удалён из релиза, он остаётся fallback-путём.
+
+### Включение
+
+```sh
+# приватный GitHub repo через API (токен только из env/config, не из argv)
+LICENSE_POOL_TOKEN=$(gh auth token) NULLS_LICENSE_POOL=1 \
+  node Program.js login --account accounts/bot-1.json --once --license-pool
+
+# или флагами (токен всё равно из env/config)
+LICENSE_POOL_TOKEN=... node Program.js login --account accounts/bot-1.json --once \
+  --license-pool --license-pool-repo Patrick-9936/nb-fresh
+
+# локальная копия пула (git clone nb-fresh / .runtime/license-pool / каталог licenses/)
+node Program.js login --account accounts/bot-1.json --once --license-pool --license-pool-path /path/to/pool
+
+# будущий VPS/Worker: JSON {licenses:[{sha256,url?}]} или сразу 696 байт
+node Program.js login --account accounts/bot-1.json --once --license-pool --license-pool-url https://pool.example/licenses.json
+```
+
+По умолчанию пул **выключен** (тесты и входы без токена не ломаются).
+Включается `--license-pool`, `config.json` → `"licensePool": true` (или объект
+`{repo, dir, ref, url, path, rotation, timeoutMs, format, token}`), либо
+`NULLS_LICENSE_POOL=1` (`0` — выключить; не-булево значение трактуется как путь
+локального пула, совместимо с `tools/license-pool.js`). `--no-license-pool`
+выключает явно.
+
+| Источник | Настройка (env / флаг / config) |
+|---|---|
+| GitHub API (`api.github.com/repos/<repo>/contents/<dir>`) | `LICENSE_POOL_REPO` / `--license-pool-repo` / `licensePoolRepo` (default `Patrick-9936/nb-fresh`), `LICENSE_POOL_DIR` / `--license-pool-dir` / `licensePoolDir` (default `licenses`), `LICENSE_POOL_REF` / `--license-pool-ref` / `licensePoolRef` (default `main`), `LICENSE_POOL_FORMAT=raw|base64` / `--license-pool-format` (default `raw`, base64 — contents API JSON) |
+| Токен | `LICENSE_POOL_TOKEN` → `config.licensePoolToken` / `licensePool.token` → `GITHUB_TOKEN` → `GH_TOKEN`; в argv флага нет, в логи/JSON/ошибки не попадает (маскируется) |
+| HTTP-пул (VPS/Worker) | `LICENSE_POOL_URL` / `--license-pool-url` / `licensePoolUrl`: JSON `{licenses:[{sha256,url?,size?}]}` или `{licenses:{<sha>:{...}}}`, либо прямой ответ с 696 байтами (raw или `{content|base64}`); блоки по `url` записи или `<sha>.bin` рядом с URL списка; токен, если задан, уходит `Authorization: Bearer` |
+| Локальный каталог | `LICENSE_POOL_PATH` / `--license-pool-path` / `licensePoolPath` / `file://` URL / `NULLS_LICENSE_POOL=/path`: `[licenses/]index.json` + `<sha>.bin`, скан `*.bin`, либо каталог `tools/license-pool.js` (`meta.json`, `burned/revoked` пропускаются) |
+
+Таймаут сети: `LICENSE_POOL_TIMEOUT_MS` / `--license-pool-timeout` /
+`config.licensePoolTimeoutMs` (default 8000 мс, 500–60000). Недоступный пул,
+отсутствие токена, 401/403/404, rate limit или пустой пул **не вешают и не
+роняют вход**: пишется предупреждение
+`[license] pool unavailable: <причина> — using local client-license.bin`,
+и вход идёт по локальному `client-license.bin` (с прежним автообновлением из
+зеркала). При полученном lease автообновление публичного блока до входа не
+запускается; минтинг (`--mint-license`) уступает пулу.
+
+### Аренда, кэш, ротация
+
+- Ключ аккаунта — `LicenseMint.accountKeyFor(root, accountPath, account)`:
+  sha256 от относительного пути файла аккаунта, `hi`/`lo` и `deviceId`/
+  `openDeviceId`/`androidId` (24 hex). Первые 8 байт
+  `sha256("nulls-license-pool-pick-v1|<accountKey>|<generation>") % N` выбирают
+  запись из отсортированного по sha256 списка живых блоков — одинаковый аккаунт
+  всегда получает один и тот же блок (пока тот не сгорел/не истёк TTL/не
+  запрошена ротация).
+- Состояние в `<root>/.runtime/`: `license-leases/<account-key>.json` (lease:
+  sha256, generation, source, leasedAt, expiresAt), `licenses/<sha256>.bin`
+  (точные байты блока, режим `0600`; проверяются sha256 и раскладка
+  `60+len1+len2`), `license-pool-burned.json` (локальный список сгоревших).
+  Аренда и burn защищены файловой блокировкой (`.lock`, stale 15 с) и атомарной
+  записью; блокировка на аккаунт предотвращает гонку двух процессов.
+- Кэш: повторный `login` того же аккаунта берёт байты из
+  `.runtime/licenses/<sha>.bin` без сети (даже если пул сейчас offline).
+- Публичный блок не арендуется: если sha локального `client-license.bin`
+  совпадает с записью пула (`35183bb4…` есть и в `nb-fresh`), она исключается из
+  кандидатов и не переиспользуется из старого lease, пока жив любой другой блок.
+  Если приватных блоков не осталось — `pool-exhausted` и fallback на локальный
+  `client-license.bin` (тот же публичный блок).
+- Ротация: `--license-rotate` — взять следующий блок сразу; `--license-pool-rotation SEC`
+  / `LICENSE_POOL_ROTATION` / `config.licensePoolRotation` (число секунд или
+  `true` = ротировать каждый вход) — lease истекает по возрасту; следующий
+  `login` выбирает другой блок (generation+1, старый sha исключается при N>1).
+- `LoginFailed error=8/11` на арендованном блоке: блок пишется в
+  `.runtime/license-pool-burned.json`, в лог идёт
+  `[license] block <sha> burned (error=8), leasing next`, затем одна попытка
+  арендовать следующий блок (он исключается из кандидатов) и **один** повтор
+  входа. Если живых блоков нет — `[license] pool has no replacement block: …`;
+  при включённом auto-license срабатывает прежний путь обновления из зеркала,
+  иначе возвращается исходная ошибка. Циклов нет (общий флаг `licenseRetried`).
+- Логи (stderr, не stdout/JSON): `[license] leased <sha> from pool (github|url|local, 696 B[, cached|rotated])`.
+
+### GitHub API: лимиты и кэш
+
+Анонимный GitHub API — 60 запросов/час на IP; с токеном — 5000/час.
+`list` делает 1 запрос (`contents/licenses/index.json`, при 404 — листинг
+каталога), аренда — 1 запрос на блок; 10 блоков = ~11 запросов на «холодный»
+пул. Блок кэшируется в `.runtime/licenses/<sha>.bin` и при повторном входе
+того же аккаунта не скачивается; повторный `list` внутри leaseBlock кэшем
+списка не пользуется (простая логика, 1 запрос на вход, если lease-файл
+потерян; при живом lease сети нет вообще). При 403/429 с
+`x-ratelimit-remaining: 0` возвращается `reason: rate-limit` с текстом про
+5000 req/h; для 10 аккаунтов и редких ротаций лимита достаточно. Токен
+храните только в env/приватном `config.json` (не коммитить; `config.json`
+не игнорируется git — не кладите туда токен в публичный репозиторий).
+`gh auth token` — удобный способ передать токен локально.
+
+### Инструмент и npm
+
+```sh
+LICENSE_POOL_TOKEN=$(gh auth token) node tools/license-pool-fetch.js list
+LICENSE_POOL_TOKEN=$(gh auth token) node tools/license-pool-fetch.js lease --account accounts/bot-1.json --json
+node tools/license-pool-fetch.js lease --path .runtime/license-pool --account accounts/bot-1.json --rotate
+node tools/license-pool-fetch.js burn --sha <sha256> --reason "LoginFailed error=8"
+npm run license:pool:fetch   # = tools/license-pool-fetch.js list
+npm run license:pool:lease -- --account accounts/bot-1.json
+```
+
+`--json` никогда не печатает токен (`config.tokenSet: true/false`, URL без query).
+Тесты: `tests/license-pool-client.test.js` (локальный HTTP-мок GitHub API
+base64/raw и URL-пула, локальный каталог, `file://`, детерминизм, кэш,
+ротация/TTL, burn+re-lease, fallback без токена/offline, отсутствие утечки
+токена, `NullsLicense.apply` на арендованном 696-байтном блоке, инструмент).

@@ -5,6 +5,51 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [0.5.3] — 2026-12-29
+
+### Добавлено
+- **Клиент приватного пула лицензий** (`utils/LicensePoolClient.js`,
+  `tools/license-pool-fetch.js`, npm `license:pool:fetch`/`license:pool:lease`):
+  три источника — GitHub contents API приватного `Patrick-9936/nb-fresh`
+  (`licenses/index.json` + `licenses/<sha256>.bin`, raw или base64, токен из
+  `LICENSE_POOL_TOKEN`/`config.licensePoolToken`/`GITHUB_TOKEN`), generic HTTP-пул
+  (`LICENSE_POOL_URL`: JSON `{licenses:[{sha256,url?}]}` или прямой 696-байтный
+  блок) и локальный каталог (`--license-pool-path`/`file://`/`NULLS_LICENSE_POOL=/path`,
+  включая `meta.json` от `tools/license-pool.js`).
+- **Детерминированная аренда на аккаунт**: ключ `LicenseMint.accountKeyFor`,
+  выбор по `sha256("nulls-license-pool-pick-v1|<accountKey>|<generation>") % N`
+  из отсортированных блоков; lease `.runtime/license-leases/<account-key>.json`,
+  блок `.runtime/licenses/<sha>.bin` (0600), файловая блокировка на аккаунт,
+  проверка sha256 и раскладки `60+len1+len2`, кэш без сети на повторном входе.
+  Ротация: `--license-rotate` и TTL `--license-pool-rotation`/`licensePoolRotation`.
+- **Burn + переаренда**: `LoginFailed error=8/11` на арендованном блоке пишет
+  его в `.runtime/license-pool-burned.json`, логирует `[license] block <sha>
+  burned (error=8), leasing next`, арендует следующий блок и один раз повторяет
+  вход (через `connectWithRecovery`); при исчерпании пула — fallback на
+  автообновление зеркала (если включено), иначе исходная ошибка. Циклов нет.
+- **Fallback без пула/токена/сети**: модуль никогда не вешает и не роняет вход;
+  предупреждение `[license] pool unavailable: … — using local client-license.bin`,
+  затем прежний путь (автообновление/минтинг/общий блок). Пул по умолчанию
+  выключен; включается `--license-pool`, `config.licensePool`,
+  `NULLS_LICENSE_POOL=1`. Токен в argv не принимается флагом и маскируется в
+  логах/ошибках/JSON; `--dry-run` скрывает `licensePoolToken`.
+- **CLI**: флаги `--license-pool`, `--no-license-pool`, `--license-rotate`,
+  `--license-pool-repo`, `--license-pool-dir`, `--license-pool-ref`,
+  `--license-pool-format`, `--license-pool-url`, `--license-pool-path`,
+  `--license-pool-timeout`, `--license-pool-rotation` в `lib/Args.js`/`lib/CLI.js`;
+  пул приоритетнее минтинга; при полученном lease автообновление публичного
+  блока до входа не запускается.
+- **Документация**: `docs/LICENSE-SOURCE.md` → «Клиентский приватный пул (0.5.3)»
+  (использование, источники, лимиты GitHub API 60/5000 req/h, кэш, burn),
+  `docs/COMMANDS.md`, `README.md`. Публичный `client-license.bin` помечен как
+  рискованный/публичный; пока он остаётся fallback-путём.
+- **Тесты**: `tests/license-pool-client.test.js` — локальный HTTP-мок GitHub
+  API (base64/raw + листинг без index.json) и URL-пула (JSON/raw/base64),
+  локальный каталог и `file://`, `meta.json`, детерминизм/кэш/ротация/TTL,
+  burn + re-lease через `connectWithRecovery` (один ретрай, без циклов),
+  fallback без токена/offline, отсутствие утечки токена, `NullsLicense.apply`
+  на арендованном 696-байтном блоке, `tools/license-pool-fetch.js`.
+
 ## [0.5.2] — 2026-12-29
 
 ### Добавлено

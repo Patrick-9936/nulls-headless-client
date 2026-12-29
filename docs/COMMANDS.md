@@ -191,6 +191,55 @@ Cron (Termux `crond`, ежедневно 04:00):
 `NULLS_LICENSE_MIRROR` переопределяет зеркало, `NULLS_LICENSE_TIMEOUT_MS` — таймаут.
 Подробности: `README.md` → «Автообновление лицензии», `tests/license-update.test.js`.
 
+### Приватный пул лицензий (0.5.3)
+
+Публичный `client-license.bin` одинаков у всех и лежит в открытом репозитории — его
+стоит считать рискованным/публичным. Приватный пул (`Patrick-9936/nb-fresh`,
+`licenses/<sha256>.bin` + `licenses/index.json`) выдаёт аккаунту отдельный подлинный
+блок. Пул по умолчанию выключен.
+
+```sh
+LICENSE_POOL_TOKEN=$(gh auth token) NULLS_LICENSE_POOL=1 \
+  node Program.js login --account accounts/bot-1.json --once --license-pool
+LICENSE_POOL_TOKEN=... node Program.js login --account accounts/bot-1.json --once \
+  --license-pool --license-rotate
+node Program.js login --account accounts/bot-1.json --once --license-pool --license-pool-path .runtime/license-pool
+node Program.js login --account accounts/bot-1.json --once --license-pool \
+  --license-pool-url https://pool.example/licenses.json
+node tools/license-pool-fetch.js list --json
+node tools/license-pool-fetch.js lease --account accounts/bot-1.json --json
+node tools/license-pool-fetch.js burn --sha <sha256> --reason "LoginFailed error=8"
+npm run license:pool:fetch
+```
+
+| Флаг CLI (`login`/`create-account`) | Поведение |
+|---|---|
+| `--license-pool` / `--no-license-pool` | включить/выключить пул (также `config.licensePool: true|{...}`, `NULLS_LICENSE_POOL=1` или путь) |
+| `--license-rotate` | игнорировать кэш и арендовать следующий блок |
+| `--license-pool-repo OWNER/NAME` | GitHub repo (default `Patrick-9936/nb-fresh`, env `LICENSE_POOL_REPO`) |
+| `--license-pool-dir DIR` | каталог в repo (default `licenses`, env `LICENSE_POOL_DIR`) |
+| `--license-pool-ref REF` | git ref (default `main`, env `LICENSE_POOL_REF`) |
+| `--license-pool-format raw\|base64` | формат GitHub contents API (default `raw`, env `LICENSE_POOL_FORMAT`) |
+| `--license-pool-url URL` | HTTP-пул (JSON `{licenses:[{sha256,url?}]}` или прямой блок 696 B, env `LICENSE_POOL_URL`) |
+| `--license-pool-path DIR` | локальный каталог пула или `file://` URL (env `LICENSE_POOL_PATH`; `NULLS_LICENSE_POOL=/path` тоже работает) |
+| `--license-pool-timeout MS` | таймаут сети, default 8000 (env `LICENSE_POOL_TIMEOUT_MS`) |
+| `--license-pool-rotation SEC` | возраст lease в секундах до ротации; `true` — каждый вход (env `LICENSE_POOL_ROTATION`, `config.licensePoolRotation`) |
+
+Токен берётся из `LICENSE_POOL_TOKEN`, затем `config.licensePoolToken`/`licensePool.token`,
+затем `GITHUB_TOKEN`/`GH_TOKEN`; флага для токена нет, в логи/JSON он не попадает.
+Токен нужен только для приватного GitHub API (анонимно 60 req/h, с токеном 5000 req/h).
+Публичный блок (sha локального `client-license.bin`, например `35183bb4…`) из пула не
+арендуется и не переиспользуется, пока жив любой другой блок.
+Состояние: `.runtime/license-leases/<account-key>.json`, `.runtime/licenses/<sha>.bin`
+(режим `0600`), `.runtime/license-pool-burned.json`. Повторный вход того же аккаунта
+переиспользует блок из кэша без сети; при недоступном пуле/без токена — предупреждение
+`[license] pool unavailable: … — using local client-license.bin` и fallback на локальный
+блок. При `LoginFailed error=8/11` на арендованном блоке: `[license] block <sha> burned
+(error=8), leasing next`, следующий lease и один повтор входа (без циклов); если живых
+блоков нет — fallback на автообновление зеркала при `autoLicense`, иначе исходная ошибка.
+Подробности: `docs/LICENSE-SOURCE.md` → «Клиентский приватный пул (0.5.3)»,
+`tests/license-pool-client.test.js`.
+
 ## Рекомендованные клубы
 
 ```sh
