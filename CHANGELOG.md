@@ -28,6 +28,15 @@
   `create-club --region TR` → `24301 secondaryName:"TR"`; `club-settings --region KZ` →
   `24301 secondaryName:"KZ"`.
 
+## [0.5.8] — 2026-12-30
+
+### Добавлено / исправлено
+- **Декодер 3v3-матчей `24109`** (`lib/BattleVision.js`): авто-детект `ownSlot` (в матчмейкинге свой слот не 0), опциональный status-компонент игрока (`statusMask`), 14-битный mode-блок Heist (`modeVal 100/100`, режимы 21/26/36), 12 ведущих character-объектов (6 игроков + Safe×2 + Train0..3), исправлены `oftenZero`/эффекты/`field175`/`0x15b` (0x27 = pi6), лимиты DataRef 4095 и character 32. Добавлены `normalizeWorld()`/`world.state` и расширенные события `spawn/despawn/move/damage/heal/death/revive/item_change`, счётчик неразобранных битов. Фикстуры `vision-v70-heist-3v3*.bin`, тесты 23/23; live-кадры 3v3 декодируются (own 1000003/1000002, HP 7800, entities 6, Heist-цели).
+- **Кастомные комнаты `Decode.team`**: разбор настроек пользовательской карты (`mapId`, имя, DataReference, zlib-карта, автор, версия, пары) и v70-хвостов (`extraFlag/extraField/extraList`); фикстура `team-custom-map.bin`, тесты 30/30.
+- **Регионы**: `create-account --region`/`account-region` сохраняют `country/region/countryVerified`; регион клуба читается из `secondaryName` (`TR`/`KZ`) в `create-club`/`join-club`/`club-settings`, дефолт = страна аккаунта; `club-settings --region` подтверждает смену; `--verify/--no-verify` — булевы флаги.
+- **UDP-бои**: санитизация `ClientInput`, обработка `23456` (battleEnded + повторный ready), `--blind` останавливается при валидном мире, восстановление удалённого гостя (`LoginFailed 3`); live друг-комната: 279/280 кадров, ownMoved, inputAck 88, действия (moves 30/attacks 30/supers 14/gadgets 10/emotes 4/hypercharges 4/sprays 3); matchmake-прогон с пулом без разрывов.
+- `equip-brawler` (0.5.7): смена бойца через `525` вне комнаты с возвратом по коду и проверкой `TeamData`.
+
 ## [0.5.7] — 2026-12-30
 
 ### Добавлено
