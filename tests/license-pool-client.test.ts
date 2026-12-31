@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Клиент приватного пула лицензий (utils/LicensePoolClient.js + CLI + tools/license-pool-fetch.js).
 // Только локальные фикстуры и локальный HTTP-мок (127.0.0.1); живой сервер не используется.
@@ -84,12 +83,12 @@ function sendJson(res, status, obj, headers: Record<string, any> = {}) {
 }
 
 // Мок GitHub contents API + generic URL пула.
-async function startMockPool({ blobs, token = TOKEN, noIndex = false, rateLimit = false, repo = P.DEFAULT_REPO, dir = P.DEFAULT_DIR, ref = P.DEFAULT_REF } = {}) {
-  const bySha = new Map(blobs.map((b) => [sha(b), b]));
+async function startMockPool({ blobs, token = TOKEN, noIndex = false, rateLimit = false, repo = P.DEFAULT_REPO, dir = P.DEFAULT_DIR, ref = P.DEFAULT_REF }: Record<string, any> = {}) {
+  const bySha: Map<any, any> = new Map(blobs.map((b: any) => [sha(b), b]));
   const index = { licenses: {} };
   for (const b of blobs) index.licenses[sha(b)] = { size: b.length, addedAt: '2026-12-29T00:00:00Z' };
   const prefix = `/repos/${repo}/contents/${dir}`;
-  const server = await startServer((req, res) => {
+  const server: any = await startServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     const p = u.pathname;
     if (p === `${prefix}/index.json`) {

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict');
@@ -135,7 +134,7 @@ test('proxy lists normalize both formats, reject local networks and fairly cap c
 test('proxy download stops at its byte budget and cancels a growing response', async () => {
   const original = global.fetch;
   let cancelled = false;
-  global.fetch = async () => ({
+  global.fetch = (async () => ({
     ok: true,
     body: new ReadableStream({
       pull(controller) {
@@ -145,7 +144,7 @@ test('proxy download stops at its byte budget and cancels a growing response', a
         cancelled = true;
       },
     }),
-  });
+  })) as unknown as typeof fetch;
   try {
     const result = await Sources.download({ url: 'unused' }, undefined, 100);
     assert.equal(result.bytes, 100);
@@ -179,7 +178,7 @@ test('restored lobby missing from Home is recovered only after server membership
   const s = new ByteStream();
   [120248817, 12, 0, -1, 60, 0, 0].forEach((n) => s.writeVInt(n));
   const client = { state: 'online', home: Buffer.concat([s.getBytes(), Buffer.alloc(20)]), generation: 1, team: null };
-  const bot = { client, cycle: new Cycle(), busy: false };
+  const bot: Record<string, any> = { client, cycle: new Cycle(), busy: false };
   const runner = new Runner('.', { initial: 1 });
   runner.snapshot = () => {};
   let failed = false;

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict');
@@ -353,7 +352,7 @@ test('VisionUpdate golden frame decodes into world state and movement/damage eve
   assert.equal(update.tick, 7);
   assert.equal(update.baseFrame, -1);
   assert.equal(update.bytes, body.length);
-  const world = V.decode(update.data, meta);
+  const world: any = V.decode(update.data, meta);
   assert.equal(world.decoded, true);
   assert.equal(world.ownId, 1000000);
   assert.equal(world.own.id, 1000000);
@@ -379,7 +378,7 @@ test('VisionUpdate golden frame decodes into world state and movement/damage eve
   next.objects[0].body.x = 1620;
   next.objects[0].body.y = 4460;
   next.objects[0].body.hp = 3500;
-  const world2 = V.decode(encodeWorld(next), { ...meta, tick: 8, previous: world });
+  const world2: any = V.decode(encodeWorld(next), { ...meta, tick: 8, previous: world });
   const types = world2.events.map((e) => e.type);
   assert.ok(types.includes('move'));
   assert.ok(types.includes('damage'));
@@ -441,7 +440,7 @@ test('v70.877 live fixture decodes own character, entities, hp and movement even
     o += 4 + len;
   }
   assert.equal(frames.length, 2);
-  const w1 = V.decode(frames[0].data, { tick: frames[0].tick });
+  const w1: any = V.decode(frames[0].data, { tick: frames[0].tick });
   assert.equal(w1.decoded, true);
   assert.equal(w1.format, 'v70.877-full');
   assert.equal(w1.ownId, 1000000);
@@ -453,14 +452,14 @@ test('v70.877 live fixture decodes own character, entities, hp and movement even
   assert.equal(w1.own.ownerIndex, 0);
   assert.equal(w1.own.team, 0);
   assert.equal(w1.entities.length, 6);
-  const ents = new Map(w1.entities.map((e) => [e.ownerIndex, e]));
+  const ents: Map<any, any> = new Map(w1.entities.map((e: any) => [e.ownerIndex, e]));
   assert.equal(ents.get(1).hp, 7000);
   assert.equal(ents.get(2).hp, 11400);
   assert.equal(ents.get(19).x, 2550);
   assert.equal(ents.get(19).y, 150);
   assert.equal(ents.get(19).team, 1);
   assert.equal(ents.get(21).hp, 8000);
-  const w2 = V.decode(frames[1].data, { tick: frames[1].tick, previous: w1 });
+  const w2: any = V.decode(frames[1].data, { tick: frames[1].tick, previous: w1 });
   assert.equal(w2.decoded, true);
   assert.equal(w2.own.x, 2550);
   assert.equal(w2.own.y, 9750);
@@ -478,7 +477,7 @@ test('v70.877 fixture exposes players, tiles, items, attachments and mode metada
     frames.push(P.vision(raw.subarray(o + 4, o + 4 + len)));
     o += 4 + len;
   }
-  const w = V.decodeV70(frames[0].data, { tick: frames[0].tick, strictV70: true });
+  const w: any = V.decodeV70(frames[0].data, { tick: frames[0].tick, strictV70: true });
   assert.equal(w.format, 'v70.877-full');
   assert.equal(w.players.length, 6);
   assert.equal(w.players[0].alive, true);
@@ -539,7 +538,7 @@ test('v70 trimmed live frame on a second GemGrab map uses tile-bit scan fallback
   const len = raw.readUInt32BE(0);
   const update = P.vision(raw.subarray(4, 4 + len));
   assert.equal(update.tick, 96);
-  const world = V.decode(update.data, { tick: update.tick });
+  const world: any = V.decode(update.data, { tick: update.tick });
   assert.equal(world.decoded, true);
   assert.equal(world.format, 'v70.877-full');
   assert.equal(world.map.tileFlagsUnknown, true);
@@ -584,7 +583,7 @@ test('v70 non-character base reader parses projectile position/owner and charact
   const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
   const len = raw.readUInt32BE(0);
   const update = P.vision(raw.subarray(4, 4 + len));
-  const world = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  const world: any = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
   for (const c of world.characters) {
     assert.equal(c.playerAlive, true);
     assert.equal(typeof c.superCharge, 'number');
@@ -598,7 +597,7 @@ test('v70 full character tail exposes own skills, ammo, status and skill state b
   const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
   const len = raw.readUInt32BE(0);
   const update = P.vision(raw.subarray(4, 4 + len));
-  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  const w: any = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
   assert.equal(w.own.bodyDecoded, true);
   assert.equal(w.own.hp, 7800);
   assert.equal(w.own.maxHp, 7800);
@@ -625,10 +624,10 @@ test('v70 non-character item bodies are fully decoded (type, grid coords, branch
   const raw = fs.readFileSync(path.join(__dirname, 'fixtures', 'vision-v70-frames.bin'));
   const len = raw.readUInt32BE(0);
   const update = P.vision(raw.subarray(4, 4 + len));
-  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
+  const w: any = V.decodeV70(update.data, { tick: update.tick, strictV70: true });
   assert.equal(w.items.length, 4);
   assert.ok(w.items.every((i) => i.bodyDecoded === true && i.baseDecoded === true));
-  const byName = new Map(w.items.map((i) => [i.itemName, i]));
+  const byName: Map<any, any> = new Map(w.items.map((i: any) => [i.itemName, i]));
   const up = byName.get('SpringBoardUpLeft');
   assert.equal(up.itemType, 20);
   assert.equal(up.grid, true);
@@ -662,7 +661,7 @@ test('v70 map tables decode tile grids for maps beyond GemGrab36 via mapId/mapNa
   const update = P.vision(raw.subarray(4, 4 + len));
   assert.ok(V.mapGridByName('Gemgrab_36'));
   assert.ok(V.mapGridByName('Gemgrab_1'));
-  const w = V.decodeV70(update.data, { tick: update.tick, strictV70: true, mapId: 7 });
+  const w: any = V.decodeV70(update.data, { tick: update.tick, strictV70: true, mapId: 7 });
   assert.equal(w.map.gridAvailable, true);
   assert.equal(w.map.tileFlagsUnknown, false);
   assert.equal(w.map.tileFlagCount, 155);
@@ -679,7 +678,7 @@ test('v70 area-effect and projectile body decoders parse full bit fields', () =>
   // body: b0 pi10, b4 pi7 (type=5 -> (type&~1)==4), bool f46, bc oz4, c0 oz4, tag4d pi5, d0, d1
   bw.pos(321, 10); bw.pos(77, 7); bw.bool(false); bw.oftenZero(0, 4); bw.oftenZero(0, 4);
   bw.pos(5, 5); bw.bool(true); bw.bool(false);
-  const area = V.decodeAreaBody(new V.BitReader(bw.finish(), 0), { name: 'TestArea', type: 5 }, { width: 21 });
+  const area: any = V.decodeAreaBody(new V.BitReader(bw.finish(), 0), { name: 'TestArea', type: 5 }, { width: 21 });
   assert.equal(area.bodyDecoded, true);
   assert.equal(area.kind, 2);
   assert.equal(area.x, 1000);
@@ -696,7 +695,7 @@ test('v70 area-effect and projectile body decoders parse full bit fields', () =>
   // body: a8 pi3, bool 1db=false, b208 bool, b1f8 pi10, bool 1e7=false, b214 pi9, bool1eb=false, pi5 tag1ed, bool1f9=false
   pw.pos(5, 3); pw.bool(false); pw.bool(true); pw.pos(456, 10); pw.bool(false);
   pw.pos(123, 9); pw.bool(false); pw.pos(9, 5); pw.bool(false);
-  const proj = V.decodeProjectileBody(new V.BitReader(pw.finish(), 0), { name: 'TestProj', pre: 0, trg: 0, up: 0, ilb: false, dnr: false, ste: '', tse: '' }, { width: 21, mapWidth: 21 });
+  const proj: any = V.decodeProjectileBody(new V.BitReader(pw.finish(), 0), { name: 'TestProj', pre: 0, trg: 0, up: 0, ilb: false, dnr: false, ste: '', tse: '' }, { width: 21, mapWidth: 21 });
   assert.equal(proj.bodyDecoded, true);
   assert.equal(proj.kind, 1);
   assert.equal(proj.x, 1500);
@@ -714,11 +713,11 @@ test('all six character bodies decode on both v70 fixtures including WeaponThrow
     const raw = fs.readFileSync(path.join(__dirname, 'fixtures', name));
     const len = raw.readUInt32BE(0);
     const u = P.vision(raw.subarray(4, 4 + len));
-    const w = V.decodeV70(u.data, { tick: u.tick, strictV70: true });
+    const w: any = V.decodeV70(u.data, { tick: u.tick, strictV70: true });
     assert.equal(w.characters.length, 6);
     assert.equal(w.fullCharacterBodies, 6);
     assert.ok(w.characters.every((c) => c.fullBody && c.bodyDecoded && c.tail.bodyDecoded));
-    const byName = new Map(w.characters.map((c) => [c.brawlerName, c]));
+    const byName: Map<any, any> = new Map(w.characters.map((c: any) => [c.brawlerName, c]));
     if (byName.has('WeaponThrower')) {
       assert.equal(byName.get('WeaponThrower').hp, 11400);
       assert.equal(byName.get('WeaponThrower').tail.f248, 800);
@@ -795,7 +794,7 @@ test('live 3v3 heist captures auto-detect player layout, objectives, mode, tiles
     const bodies = readRawBodies(name);
     assert.equal(bodies.length, 3);
     for (let i = 0; i < bodies.length; i++) {
-      const w = V.decode(bodies[i], { tick: ticks[i], previous: prev || undefined });
+      const w: any = V.decode(bodies[i], { tick: ticks[i], previous: prev || undefined });
       assert.equal(w.decoded, true);
       assert.equal(w.format, 'v70.877-full');
       assert.ok(w.own, 'own character decoded');
@@ -838,7 +837,7 @@ test('late 3v3 capture emits move events and exposes residual/unknown counters',
   const ownPos = [];
   const worlds = [];
   for (let i = 0; i < bodies.length; i++) {
-    const w = V.decode(bodies[i], { tick: 196 + i, previous: prev || undefined });
+    const w: any = V.decode(bodies[i], { tick: 196 + i, previous: prev || undefined });
     assert.equal(w.decoded, true);
     assert.equal(w.own.id, 1000003);
     assert.ok(w.own.x > 0 && w.own.x < 12000);

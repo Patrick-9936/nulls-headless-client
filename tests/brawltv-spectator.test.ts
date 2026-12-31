@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict');
@@ -194,7 +193,7 @@ test('BrawlTV query retries once after a 20108 challenge answered during the wai
       if (calls === 1) {
         client.messaging._challengeChain = Promise.resolve();
         const err = new Error('timeout');
-        err.code = 'TIMEOUT';
+        (err as any).code = 'TIMEOUT';
         throw err;
       }
       return { command, confirmed: true, response: 24700, payload };
@@ -214,7 +213,7 @@ test('brawl-tv without --channel skips dead/external channels and picks first li
   const origCh = TV.getChannels,
     origNext = TV.getNext;
   const calls = [];
-  const broadcasts = {
+  const broadcasts: Record<string, any> = {
     1: { channel: 1, marker: 0, live: false, stream: 'https://example.invalid/tv', available: true },
     2: { channel: 2, marker: 0, live: true, available: true, player: { hi: 0, lo: 123 } },
     3: { channel: 3, marker: 0, live: true, available: true, player: { hi: 0, lo: 124 } },

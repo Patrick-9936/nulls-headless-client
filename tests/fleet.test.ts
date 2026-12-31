@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -30,7 +29,7 @@ class FakeClient extends EventEmitter {
     this.state = 'queued';
     this.attempts = 1;
   }
-  async connect() {
+  async connect(): Promise<any> {
     this.state = 'online';
     this.emit('state', { state: this.state });
     this.emit('online');

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Контракт ошибок: коды, категории, безопасный toJSON и интеграция в библиотеки.
 const test = require('node:test');
@@ -124,16 +123,16 @@ test('isAppError/codeOf: обычный Error опознаётся как INTERN
 });
 
 test('fromFilesystem различает отказ доступа и общий сбой ФС, сохраняя message', () => {
-  const denied = new Error('EACCES: permission denied');
-  denied.code = 'EACCES';
+  const denied: any = new Error('EACCES: permission denied');
+  (denied as any).code = 'EACCES';
   const deniedError = fromFilesystem(denied, { file: 'a.json' });
   assert.equal(deniedError.code, 'PERMISSION_DENIED');
   assert.equal(deniedError.kind, 'filesystem');
   assert.equal(deniedError.message, 'EACCES: permission denied');
   assert.equal(deniedError.details.code, 'EACCES');
 
-  const broken = new Error('I/O error');
-  broken.code = 'EIO';
+  const broken: any = new Error('I/O error');
+  (broken as any).code = 'EIO';
   assert.equal(fromFilesystem(broken).code, 'FILESYSTEM_ERROR');
 });
 
@@ -173,7 +172,7 @@ test('Store при отказе доступа бросает PERMISSION_DENIED 
   const original = fs.readFileSync;
   fs.readFileSync = () => {
     const error = new Error('EACCES: permission denied, open state.json');
-    error.code = 'EACCES';
+    (error as any).code = 'EACCES';
     throw error;
   };
   try {
@@ -233,7 +232,7 @@ test('Accounts.refresh на ошибке записи индекса отдаё�
   const original = Store.write;
   Store.write = () => {
     const error = new Error('disk full');
-    error.code = 'EIO';
+    (error as any).code = 'EIO';
     throw error;
   };
   try {
@@ -295,7 +294,7 @@ test('Platform без python отдаёт PYTHON_MISSING, неизвестная
   const original = childProcess.execFileSync;
   childProcess.execFileSync = () => {
     const error = new Error('spawn python3 ENOENT');
-    error.code = 'ENOENT';
+    (error as any).code = 'ENOENT';
     throw error;
   };
   delete require.cache[platformPath];

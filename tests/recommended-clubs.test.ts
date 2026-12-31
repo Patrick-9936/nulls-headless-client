@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict');
@@ -198,7 +197,7 @@ function clubInfoPayload(club) {
   s.writeVInt(0);
   return s.getBytes();
 }
-function filterFixture({ clubs, infos, account = { hi: 0, lo: 1, name: 'Bot', country: 'TR', lang: 'tr' }, language = 'tr', root } = {}) {
+function filterFixture({ clubs, infos, account = { hi: 0, lo: 1, name: 'Bot', country: 'TR', lang: 'tr' }, language = 'tr', root }: Record<string, any> = {}) {
   const requests = [];
   const client = {
     root,

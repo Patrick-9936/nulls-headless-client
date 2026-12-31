@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -73,7 +72,7 @@ test('native signed VInt fixtures decode without corrupting negative values', ()
     ['ff', null],
   ]) {
     const s = new ByteStream();
-    s.set(Buffer.from(hex, 'hex'));
+    s.set(Buffer.from(hex as string, 'hex'));
     if (n === null) assert.throws(() => s.readVInt(), /EOF/);
     else assert.equal(s.readVInt(), n);
   }
@@ -116,7 +115,7 @@ test('server nickname command preserves the login token and reconnects', () => {
   };
   let saved = 0,
     reconnected = 0;
-  const account = { passToken: 'original-login-token', token: 'original-login-token' };
+  const account: Record<string, any> = { passToken: 'original-login-token', token: 'original-login-token' };
   const m = new Messaging({ end() {}, destroy() {} }, q, {
     config: require('../config.json'),
     account,

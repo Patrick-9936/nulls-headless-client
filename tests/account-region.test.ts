@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,7 +22,7 @@ function home(country, host = 'nulls.gg', prefix = Buffer.from([0x00, 0x00, 0x02
 }
 function fakeClient({ homeData = home('RU'), afterReconnect = null, code = 0 } = {}) {
   const calls = [];
-  const client = {
+  const client: Record<string, any> = {
     state: 'online',
     home: homeData,
     account: { hi: 0, lo: 280650486, name: 'Probe' },
@@ -150,10 +149,10 @@ test('постоянный бот fleet не переподключается б
 test('код отказа сервера и чужой регион попадают в ошибку', async () => {
   await assert.rejects(() => A.execute(fakeClient({ code: 7 }), 'account-region', { region: 'KZ' }), /код 7/);
   const wrong = fakeClient({ homeData: home('KZ') });
-  wrong.request = async () => {
+  wrong.request = (async () => {
     wrong.regionResult = { code: 0, region: { class: 14, index: 126 }, at: new Date().toISOString() };
     return { confirmed: true, response: 24178 };
-  };
+  }) as any;
   await assert.rejects(() => A.execute(wrong, 'account-region', { region: 'KZ' }), /14:126 вместо 14:125/);
 });
 
@@ -292,7 +291,7 @@ test('Client сохраняет явный --lang в аккаунт и испо�
 
 test('create-club по умолчанию берёт страну аккаунта, а не KZ', async () => {
   const calls = [];
-  const client = {
+  const client: Record<string, any> = {
     account: { hi: 0, lo: 1, country: 'KZ' },
     homeRegion: { country: 'TR' },
     club: null,
@@ -380,7 +379,7 @@ test('club-settings с --region предупреждает, если серве�
 });
 
 test('join-club показывает регион клуба из secondaryName', async () => {
-  const client = {
+  const client: Record<string, any> = {
     account: { hi: 0, lo: 1, club: null },
     club: null,
     async request(command, args) {
@@ -434,7 +433,7 @@ function fakeCreateClubClient({ accountCountry, secondaryName }) {
 }
 
 function fakeClubSettingsClient({ secondaryName, accountCountry = 'KZ', applyRegion = null, ignoreRegion = false }) {
-  const client = {
+  const client: Record<string, any> = {
     account: { hi: 0, lo: 1, country: accountCountry },
     homeRegion: null,
     club: { hi: 0, lo: 2, name: 'Club' },
@@ -474,7 +473,7 @@ function fakeClubSettingsClient({ secondaryName, accountCountry = 'KZ', applyReg
     },
   };
   const send = client.messaging.send;
-  client.messaging.send = (id, payload, version) => {
+  (client.messaging as any).send = (id: any, payload: any, version: any) => {
     // Декодируем исходящий 14316, чтобы проверить выбранный регион.
     const S = require('../DataStream/ByteStream');
     const s = new S();

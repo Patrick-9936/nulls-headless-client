@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Интеграция контракта ошибок (lib/Errors.js) в Actions/Client/CLI/Fleet/AccountLock/AutoUpdate.
 // Всё локально: сеть не нужна, временные каталоги в os.tmpdir(), рабочее дерево не меняется.
@@ -335,7 +334,7 @@ test('AutoUpdate: без python — PYTHON_MISSING и прежний текст'
   const root = tempDir('nulls-err-update-');
   childProcess.execFileSync = () => {
     const error = new Error('spawn python3 ENOENT');
-    error.code = 'ENOENT';
+    (error as any).code = 'ENOENT';
     throw error;
   };
   delete require.cache[platformPath];

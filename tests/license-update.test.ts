@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Лицензия: извлечение из APK Signing Block, мета-кэш, staleness и автообновление.
 // Сеть только локальная (node:http на 127.0.0.1), живой сервер не используется.
@@ -188,7 +187,7 @@ function createMock() {
 }
 
 function runCli(args) {
-  return new Promise((resolve, reject) => {
+  return new Promise<any>((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'tools/update-license.js'), ...args], {
       cwd: ROOT,
     });

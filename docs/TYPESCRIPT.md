@@ -1,11 +1,11 @@
 # TypeScript в Nulls headless client
 
-Статус на 2026-12-31 (раунд 6): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
+Статус на 2026-12-31 (раунд 7): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
 весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда.
-**149 файлов (≈40 100 строк) проходят полную проверку типов** без исключений;
-**23 файла (≈9 500 строк) ещё помечены `// @ts-nocheck`** — из production-кода остался
-только вендорный `Crypto/NaClNative19.ts` (1303 строки, порт TweetNaCl), плюс 22 теста
-(точный список ниже).
+**171 из 172 файлов (≈48 250 строк) проходят полную проверку типов** без исключений;
+единственный оставшийся `// @ts-nocheck` — вендорный `Crypto/NaClNative19.ts` (1305 строк,
+порт TweetNaCl, принятое исключение). Тесты (`tests/*.test.ts`, 53 файла) проверяются `tsc`
+полностью и исполняются из `dist/tests/`.
 
 Работа ведётся в отдельной копии `~/nulls-060-ts`, ветка `typescript-migration`; основной
 `~/nulls-060` не изменялся, VPS и GitHub не трогались.
@@ -38,36 +38,36 @@
 | | Файлов | Строк | Примечание |
 |---|---|---|---|
 | Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 586 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
-| Без `@ts-nocheck` (проверяются `tsc`) | 149 | 40 101 | раунды 1–6: 14 → 91 → 127 → 135 → 141 → 149 файлов |
-| С `// @ts-nocheck` (типизация впереди) | 23 | 9 474 | 1 production-модуль (вендорный `Crypto/NaClNative19.ts`) + 22 теста |
+| Без `@ts-nocheck` (проверяются `tsc`) | 171 | 48 248 | раунды 1–7: 14 → 91 → 127 → 135 → 141 → 149 → 171 файлов |
+| С `// @ts-nocheck` (принятое исключение) | 1 | 1 305 | вендорный `Crypto/NaClNative19.ts` (порт TweetNaCl) |
 
 Динамика: раунд 1 — 14, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — 127 (45), раунд 4 — 135 (37),
-раунд 5 — 141 (31), раунд 6 — **149** (`@ts-nocheck`: 81 → 45 → 37 → 31 → 23).
+раунд 5 — 141 (31), раунд 6 — 149 (23), раунд 7 — **171** (`@ts-nocheck`: 81 → 45 → 37 → 31 → 23 → 1).
 
-### Осталось с `@ts-nocheck` (23)
+### Осталось с `@ts-nocheck` (1)
 
-Production (1):
-- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки, IIFE, `var`; принятое исключение).
+- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1305 строк, IIFE, `var`, public domain).
+  Принятое исключение: типизировать вендорный код не планируется, пометка `vendor` сохраняется.
 
-Тесты (22): `account-region`, `auto-update`, `battle`, `battle-codec`, `brawltv`, `brawltv-spectator`,
-`candidates`, `connect`, `connect-cli`, `errors`, `errors-integration`, `fleet`, `integration-cli`,
-`integration-login`, `license-pool`, `license-pool-client`, `license-update`, `profile-social`,
-`proxy`, `recommended-clubs`, `resident`, `tui`.
-
-Снято в раунде 6 (8 файлов, 31 → 23): `lib/Protocol`, `lib/Client`, `lib/CLI`, `lib/ProxyPool`,
-`lib/Resident`, `lib/VisionSpectator`, `lib/Actions`, `lib/BattleVision`.
-Правки: `Record<string, any>` для опций/результатов/объектов-накопителей (`message`, `body`,
-`details`, `record`, `skipped`, `report`, `result`, `out`, `prefs`, `cand`), восстановлены
-испорченные `catch`-блоки (`_hpTable = {}`, `_grids = {}`, `data = {}`), поля классов
-(`Resident`: `sleepFn`, `wasOnline`, `clubMembersCache`), `new Promise<void>`,
-`Map<any, any>` для `prevEnts`/`prevObjs`/`objectBases`, `parseCharacterPrefix(...) || {}`
-приведён к `Record<string, any>`, `const direct: any`, `const result: any` для проверок прокси.
+Снято в раунде 7 (22 теста, 23 → 1): `account-region`, `auto-update`, `battle`, `battle-codec`,
+`brawltv`, `brawltv-spectator`, `candidates`, `connect`, `connect-cli`, `errors`,
+`errors-integration`, `fleet`, `integration-cli`, `integration-login`, `license-pool`,
+`license-pool-client`, `license-update`, `profile-social`, `proxy`, `recommended-clubs`,
+`resident`, `tui`.
+Правки в тестах (без изменения поведения): `(err as any).code` для самодельных кодов ошибок,
+`Record<string, any>` для фикстур/моков (`client`, `account`, `bot`, `broadcasts`, `c`),
+`new Promise<any>`/`new Promise<void>` для `resolve()` без аргумента, `Map<any, any>` для
+`prevEnts`/`ents`/`byName`/`bySha`, `(global as any).fetch`, `async connect(): Promise<any>`
+в тестовых наследниках `FakeClient`, `function arg(name, fallback = undefined)`,
+`response(status, body = undefined)`, `const server: any`, `const run: any`, `as unknown as typeof fetch`.
 
 **`tsconfig.json` не ужесточался**: `strict: true` с ослабленными `noImplicitAny`,
 `strictNullChecks`, `useUnknownInCatchVariables`, `strictPropertyInitialization`,
-`strictFunctionTypes`, `noImplicitThis` — типизированные модули используют прагматичные
-`any`/`Record<string, any>` в динамических местах, поэтому включение этих флагов сразу даст
-сотни ошибок; это следующий отдельный проход.
+`strictFunctionTypes`, `noImplicitThis`. Причина: код (и особенно тесты) использует
+прагматичные `any`/`Record<string, any>` в динамических местах; включение этих флагов сразу
+даст сотни ошибок. Следующий шаг — отдельный strict-проход: `noImplicitAny: true` →
+`strictNullChecks: true` → `useUnknownInCatchVariables: true`, с заменой `any` на `unknown`
+и сужением типов по файлам.
 
 Точный список:
 
@@ -75,9 +75,9 @@ Production (1):
 cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort
 ```
 
-### Полностью проверяемые модули (без `@ts-nocheck`, 149 файлов)
+### Полностью проверяемые модули (без `@ts-nocheck`, 171 файл)
 
-Весь production-код, кроме вендорного `Crypto/NaClNative19.ts`, и 31 тест из 53.
+Весь production-код, кроме вендорного `Crypto/NaClNative19.ts`, и все 53 теста из 53.
 
 - `Program.ts` + `types/globals.d.ts`;
 - `DataStream/` (2): `ByteStream`, `Queue`;
@@ -167,7 +167,8 @@ node --test --test-concurrency=1 dist/tests/matchmaking.test.js
 - `config.json`, `package.json`, `client-license.bin`;
 - `lib/locales/*.json`, `lib/resp/{resp_fids.json,script.bin,script.new.json}`;
 - `tools/{package_release.py,extract_update_apk.py,update-license.sh,single-file.template}`;
-- `scripts/**`.
+- `scripts/**`;
+- `tests/fixtures/**` (бинарные фикстуры тестов; без них падали `battle-codec` и `profile-social` из `dist/`).
 
 Новый файл, читаемый с диска, нужно добавить в `FILES`/`DIRS` в `scripts/copy-assets.js`.
 Структура `dist/` зеркальна корню, поэтому `path.resolve(__dirname, '..')` в `dist/lib/*.js`

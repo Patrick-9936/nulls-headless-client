@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Интеграция CLI (lib/CLI.js#main) целиком: отдельный процесс node с настоящим
 // lib/CLI.js, но временным корнем и заглушками Client/Actions/Protocol.
@@ -195,7 +194,7 @@ let root;
 let results;
 before(async () => {
   root = makeRoot();
-  const run = await runSuite(root);
+  const run: any = await runSuite(root);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stderr, '');
   results = new Map(JSON.parse(run.stdout).map((item) => [item.name, item]));

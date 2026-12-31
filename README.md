@@ -38,7 +38,7 @@
 ## TypeScript-сборка
 
 В ветке `typescript-migration` все исходники — `.ts` (172 файла) и компилируются через `tsc` в `dist/` (CJS, ES2022).
-149 файлов проходят полную проверку типов, 23 ещё с `// @ts-nocheck` (только вендорный `Crypto/NaClNative19.ts` + 22 теста).
+171 из 172 файлов проходят полную проверку типов; единственный `// @ts-nocheck` — вендорный `Crypto/NaClNative19.ts`.
 Запуск и тесты — из `dist/`: `npm run build && node dist/Program.js help`, `npm test`.
 Статус, список файлов, сборка и подводные камни — [`docs/TYPESCRIPT.md`](docs/TYPESCRIPT.md).
 

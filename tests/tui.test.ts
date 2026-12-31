@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -10,7 +9,7 @@ const { EventEmitter } = require('node:events'),
 const root = path.resolve(__dirname, '..');
 // Конструктор выбирает язык из config.json (uiLanguage: auto) и окружения.
 // Тесты проверяют русские подписи, поэтому фиксируем язык после создания App.
-const appWith = (deps) => {
+const appWith = (deps = undefined) => {
   const app = new App(root, deps);
   I18N.setLanguage('ru');
   return app;
@@ -68,7 +67,7 @@ test('connected sessions share peers, switching reuses a session, and failed log
   assert.equal(app.active, one);
   assert.equal(app.sessions.size, 2);
   class Bad extends FakeClient {
-    async connect() {
+    async connect(): Promise<any> {
       throw Error('login refused');
     }
   }

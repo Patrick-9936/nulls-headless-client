@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,7 +6,7 @@ const R = require('../lib/Resident');
 const ByteStream = require('../DataStream/ByteStream');
 
 function fakeClient(overrides: Record<string, any> = {}) {
-  const client = {
+  const client: Record<string, any> = {
     state: 'online',
     closed: false,
     account: { hi: 0, lo: 1001, name: 'Tester' },

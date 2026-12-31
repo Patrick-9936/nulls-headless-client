@@ -1,11 +1,10 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
   net = require('net');
 const { connectSocket } = require('../utils/ProxyConnect');
 async function fixture(t, handler) {
-  const peers = new Set();
+  const peers = new Set<any>();
   const server = net.createServer((s) => {
     peers.add(s);
     s.on('error', () => {});

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Интеграция LoginOk + Nulls Connect: фикстура LoginOk кладёт bindToken в аккаунт,
 // tools/connect.js bind читает его из --account и шлёт в /games/bind.
@@ -101,7 +100,7 @@ test('tools/connect.js bind шлёт bindToken из аккаунта, status о�
   const root = tempRoot();
   const calls = [];
   const originalFetch = global.fetch;
-  global.fetch = async (url, options: Record<string, any> = {}) => {
+  (global as any).fetch = async (url: any, options: Record<string, any> = {}) => {
     const parsed = new URL(String(url));
     calls.push({
       origin: parsed.origin,

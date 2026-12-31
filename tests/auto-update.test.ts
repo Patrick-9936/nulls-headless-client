@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict');
@@ -135,7 +134,7 @@ test('concurrent edits are retained and malformed config does not leave a lock',
   }
 });
 test('resource versions do not change APK version; downgrades and invalid fingerprints are rejected', () => {
-  const c = { clientMajor: 70, clientBuild: 100 };
+  const c: Record<string, any> = { clientMajor: 70, clientBuild: 100 };
   U.fingerprintInto(c, { sha: 'c'.repeat(40), version: '70.999.1' });
   assert.equal(c.clientBuild, 100);
   assert.equal(c.minor, 999);

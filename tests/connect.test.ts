@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,7 +18,7 @@ const logs = [];
 let tmpRoot;
 let stateFile;
 
-function response(status, body) {
+function response(status, body = undefined) {
   const text = body === undefined ? '' : JSON.stringify(body);
   return {
     status,
@@ -28,7 +27,7 @@ function response(status, body) {
   };
 }
 
-function installFetch(handler) {
+function installFetch(handler: any) {
   global.fetch = async (url, options) => {
     const parsed = url instanceof URL ? url : new URL(String(url));
     calls.push({ url: parsed, options });

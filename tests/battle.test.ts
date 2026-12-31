@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -72,7 +71,7 @@ test('a live UDP socket confirms only a valid vision packet and closes its send 
     server.send(P.frame(nonce, 24109, vision()), peer.port, peer.address);
   });
   try {
-    const v = new Promise((resolve, reject) => {
+    const v = new Promise<any>((resolve, reject) => {
       session.once('vision', resolve);
       session.once('warning', reject);
     });
@@ -122,7 +121,7 @@ test('SOCKS5 UDP keeps its control channel open and stops when that channel clos
     relay.send(P.socksFrame('192.0.2.1', 27751, P.frame(nonce, 24109, vision())), peer.port, peer.address);
   });
   try {
-    const v = new Promise((resolve, reject) => {
+    const v = new Promise<any>((resolve, reject) => {
       session.once('vision', resolve);
       session.once('warning', reject);
     });
@@ -130,7 +129,7 @@ test('SOCKS5 UDP keeps its control channel open and stops when that channel clos
     await v;
     assert.equal(associated, true);
     assert.equal(control.destroyed, false);
-    const closed = new Promise((r) => session.once('warning', r));
+    const closed = new Promise<any>((r) => session.once('warning', r));
     control.destroy();
     assert.match((await closed).message, /association closed/);
     assert.equal(session.state, 'failed');

@@ -32,7 +32,7 @@ const FILES = [
   'tools/single-file.template',
 ];
 
-const DIRS = ['data', 'scripts'];
+const DIRS = ['data', 'scripts', 'tests/fixtures'];
 
 const SKIP_NAMES = new Set(['__pycache__', 'libg.so', '.DS_Store']);
 

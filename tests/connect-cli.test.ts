@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -260,8 +259,8 @@ test('connect-bind: ошибка upstream → skipped, а не падение', 
     tokenOf: () => 'bearer',
     bind: async () => {
       const error = new Error('/games/bind: HTTP 502');
-      error.code = 'http';
-      error.status = 502;
+      (error as any).code = 'http';
+      (error as any).status = 502;
       throw error;
     },
   };

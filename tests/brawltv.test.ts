@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const test = require('node:test'),
   assert = require('node:assert/strict'),
@@ -104,7 +103,7 @@ test('spectator UDP session sends 10555 keepalive, confirms 24109 and updates ac
     const seen = [];
     udp.on('vision', (v) => seen.push(v));
     await udp.start();
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('no vision')), 2000);
       udp.once('vision', () => {
         clearTimeout(t);

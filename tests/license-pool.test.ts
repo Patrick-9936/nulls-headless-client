@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Офлайн-пул подлинных лицензионных блоков (tools/license-pool.js):
 // добавление файла/APK, список, атомарная аренда с ротацией и TTL, release,
@@ -237,7 +236,7 @@ test('lease: атомарная выдача, ротация по кругу, --
     // параллельные lease двух процессов на два свободных блока дают разные sha
     run(['release', '--pool', pool, '--sha', l3.json.sha, '--json']);
     const exec = (args) =>
-      new Promise((resolve) => {
+      new Promise<any>((resolve) => {
         execFile(process.execPath, [TOOL, ...args], { cwd: ROOT, timeout: 20000 }, (error, stdout) =>
           resolve({ code: error ? error.code || 1 : 0, json: JSON.parse(stdout.trim().split('\n').pop()) }),
         );
