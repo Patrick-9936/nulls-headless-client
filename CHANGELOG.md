@@ -1,11 +1,6 @@
-# Changelog
-
-Все заметные изменения проекта. Формат основан на
-[Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — по
-[Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
-собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
-
 ## [Unreleased]
+
+## [0.6.0] — 2026-12-31
 
 ### Обновлено
 - **Wildcat-скрипт вендорен** (`lib/resp/script.bin`, `lib/resp/asset.js`):
@@ -19,8 +14,6 @@
   Контрольный `resp` не изменился (`fe332084…`). `script-check` теперь
   `status: ok` / `changed: false`. `encodeAssetBuffer` больше не дублирует
   `sourceHash` внутри `data`. Подробности — `docs/SCRIPT-CHECK-2026-12-31.md`.
-
-## [0.6.0] — 2026-12-31
 
 ### Добавлено
 - **Язык бота/аккаунта и лёгкая смена региона** (`lib/AccountLanguage.js`, `lib/ClubContext.js`,
