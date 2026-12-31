@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // LicenseMint — per-client Nulls APK licence minting.
@@ -130,7 +129,7 @@ function planFlips(layout, key, count) {
 
 // Returns a new Buffer with the same layout/length fields and `bytes` opaque
 // bytes XORed. Same base + seed + bytes => identical output.
-function mint(baseBuf, { seed, bytes = 1 } = {}) {
+function mint(baseBuf: Buffer, { seed, bytes = 1 }: { seed?: Buffer | string | null; bytes?: number } = {}) {
   const layout = parseLayout(baseBuf);
   const key = seedToKey(seed);
   const out = Buffer.from(baseBuf);
@@ -216,6 +215,13 @@ function mintForAccount({
   account = null,
   bytes = 1,
   dryRun = false,
+}: {
+  root?: string;
+  basePath?: string;
+  accountPath?: string;
+  account?: any;
+  bytes?: number;
+  dryRun?: boolean;
 } = {}) {
   if (!accountPath) throw new Error('accountPath is required');
   const resolvedRoot = path.resolve(root);
@@ -331,7 +337,7 @@ function locateLicenceInApk(file, { writable = false } = {}) {
 // Mutates the licence opaque bytes inside an APK signing block in place.
 // Only the signing block window is read/written; the 1+ GB APK is not hashed
 // unless sha256: true is requested.
-function mintApk({ apkPath, bytes = 1, seed = null, deterministic = false, dryRun = false, sha256: wantSha = false } = {}) {
+function mintApk({ apkPath, bytes = 1, seed = null, deterministic = false, dryRun = false, sha256: wantSha = false }: Record<string, any> = {}) {
   if (!apkPath) throw new Error('apkPath is required');
   const resolved = path.resolve(apkPath);
   const found = locateLicenceInApk(resolved, { writable: !dryRun });

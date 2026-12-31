@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Race a client CLI command through many fresh ProxyScrape proxies in PARALLEL.
@@ -83,17 +82,17 @@ async function main() {
   console.error(`[race] ${list.length} proxies (${socks5.length} socks5), concurrency ${concurrency}`);
   let next = 0;
   let done = false;
-  let active = new Set();
+  let active = new Set<any>();
   let tries = 0;
 
-  await new Promise((resolveAll) => {
+  await new Promise<void>((resolveAll) => {
     const launch = () => {
       if (done) return;
       while (active.size < concurrency && next < socks5.length) {
         if (next >= socks5.length) break;
         const proxy = socks5[next++];
         tries++;
-        const p = attempt(rest, proxy, timeout).then((r) => {
+        const p = attempt(rest, proxy, timeout).then((r: any) => {
           active.delete(p);
           if (r.ok && !done) {
             done = true;

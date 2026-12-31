@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 
@@ -208,6 +207,7 @@ class RotatingLog {
 }
 
 class FleetManager {
+  botLogs: any;
   bots: any;
   managerLog: any;
   nextLaunchAtMs: any;
@@ -697,7 +697,7 @@ class FleetManager {
     }
   }
 
-  dropConnection(bot, client, reason, { error, serverCode = null } = {}) {
+  dropConnection(bot, client, reason, { error, serverCode = null }: Record<string, any> = {}) {
     if (bot.client !== client) return;
     try {
       bot.abort?.abort();
@@ -716,7 +716,7 @@ class FleetManager {
     this.scheduleReconnect(bot, reason, { message: error || null, serverCode });
   }
 
-  scheduleReconnect(bot, reason, { message = null, serverCode = null } = {}) {
+  scheduleReconnect(bot, reason, { message = null, serverCode = null }: Record<string, any> = {}) {
     if (this.stopping) return;
     bot.stableSinceMs = 0;
     bot.failureStreak++;
@@ -1186,7 +1186,7 @@ function main() {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('unhandledRejection', (error) => {
-    manager.mgrLog(`unhandledRejection: ${error?.stack || error}`);
+    manager.mgrLog(`unhandledRejection: ${(error as any)?.stack || error}`);
   });
   process.on('uncaughtException', (error) => {
     manager.mgrLog(`uncaughtException: ${error?.stack || error}`);

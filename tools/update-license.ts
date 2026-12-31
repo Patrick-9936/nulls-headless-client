@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // update-license.js — refresh client-license.bin from the latest Nulls Brawl APK
@@ -41,7 +40,7 @@ Options:
   -h, --help       show this help`;
 
 function parseArgs(argv) {
-  const opts = { write: false, ifStale: false, check: false, json: false, force: false, help: false };
+  const opts: Record<string, any> = { write: false, ifStale: false, check: false, json: false, force: false, help: false };
   const valueFlags = {
     '--mirror': 'mirror',
     '--url': 'url',

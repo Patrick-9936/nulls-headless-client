@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('fs');
 
@@ -43,9 +42,9 @@ function extractSpkFromBuffer(data) {
 function findVersionStrings(data) {
   // Keep likely app/library versions only, not every arbitrary float in the binary.
   const text = data.toString('latin1');
-  const set = new Set();
+  const set = new Set<string>();
   for (const m of text.matchAll(/(?:^|[^0-9])(\d{2}\.\d{2,3})(?![0-9])/g)) set.add(m[1]);
-  return [...set].sort((a, b) => {
+  return [...set].sort((a: string, b: string) => {
     const aa = a.split('.').map(Number),
       bb = b.split('.').map(Number);
     return aa[0] - bb[0] || aa[1] - bb[1];
@@ -153,7 +152,7 @@ function extractHelloConstants(data) {
     const seg = segments.find((s) => s.exec && pos >= s.offset && pos + 40 <= s.offset + s.size);
     if (seg) candidates.push(seg.address + pos - seg.offset);
   }
-  const values = { protocolVersion: new Set(), keyVersion: new Set() };
+  const values: Record<string, Set<number>> = { protocolVersion: new Set(), keyVersion: new Set() };
   for (const seg of segments.filter((s) => s.exec))
     for (let p = seg.offset; p + 4 <= Math.min(data.length, seg.offset + seg.size); p += 4) {
       const w = data.readUInt32LE(p);
@@ -168,8 +167,8 @@ function extractHelloConstants(data) {
           : null;
       if (!field) continue;
       const n = constantBefore(p, seg);
-      if (Number.isInteger(n) && n > 0 && n < 65536) values[field].add(n);
+      if (Number.isInteger(n) && n > 0 && n < 65536) values[field].add(n as number);
     }
-  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, [...v].sort((a: number, b: number) => a - b)]));
 }
 module.exports.extractHelloConstants = extractHelloConstants;

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const path = require('node:path');
 const fs = require('node:fs');
@@ -214,7 +213,7 @@ class Fleet {
   }
   // Единственное место смены статуса слота: переход в failed/blocked считается один раз
   // на инцидент (slot.failureCounted), а не на каждое последующее событие того же сбоя.
-  setStatus(slot, status, error, meta: Record<string, any> = {}) {
+  setStatus(slot, status, error = undefined, meta: Record<string, any> = {}) {
     const previous = slot.status;
     const info = errorInfo(error, meta);
     slot.status = status;

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // duo-bot.js — persistent online bot for a Nulls team lobby.
@@ -16,7 +15,7 @@ const Actions = require('../lib/Actions');
 const Protocol = require('../lib/Protocol');
 const TagCodec = require('../utils/TagCodec');
 
-function arg(name, fallback) {
+function arg(name, fallback = undefined) {
   const i = process.argv.indexOf('--' + name);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];

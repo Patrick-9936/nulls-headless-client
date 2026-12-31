@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('node:fs');
 const path = require('node:path');
@@ -116,7 +115,7 @@ function scan(root) {
       continue;
     }
     if (!stat.isFile()) continue;
-    const entry = blankEntry(name, indexOfName(name), stat);
+    const entry: Record<string, any> = blankEntry(name, indexOfName(name), stat);
     let text;
     try {
       text = fs.readFileSync(file, 'utf8');

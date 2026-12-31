@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const path = require('node:path');
 const Client = require('./Client');
@@ -36,7 +35,7 @@ async function run({ root, options, logger, ClientClass = Client, actions = Acti
   };
 
   const clientConfig = { ...Store.read(path.join(root, 'config.json'), {}), ...(options.config || {}) };
-  let licenseInfo = { source: 'local', path: clientConfig.clientLicensePath || 'client-license.bin', pooled: false };
+  let licenseInfo: Record<string, any> = { source: 'local', path: clientConfig.clientLicensePath || 'client-license.bin', pooled: false };
   const poolState = { enabled: false, lease: null, cfg: null };
   const CLI = require('./CLI');
   const explicitLicense = CLI.resolveExplicitLicense(options, clientConfig, root);
@@ -71,7 +70,7 @@ async function run({ root, options, logger, ClientClass = Client, actions = Acti
     }
   }
 
-  const makeClient = (name) => {
+  const makeClient = (name = undefined) => {
     const cfg = poolState.lease
       ? { ...clientConfig, clientLicensePath: poolState.lease.rel }
       : clientConfig;

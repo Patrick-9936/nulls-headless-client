@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // brawler-buy.js — купить бойца (LogicPurchaseBrawlerCommand 560) и выбрать его
@@ -37,7 +36,7 @@ const ByteStream = require('../DataStream/ByteStream');
 const Protocol = require('../lib/Protocol');
 const brawlers = require('../data/brawlers.json');
 
-function arg(name, fallback) {
+function arg(name, fallback = undefined) {
   const i = process.argv.indexOf('--' + name);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];

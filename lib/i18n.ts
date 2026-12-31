@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Мини-слой локализации без зависимостей. Каталоги — плоские JSON с точечными
@@ -154,7 +153,7 @@ function systemLocale() {
 }
 
 // Авто-режим: env -> системная локаль -> ru. source фиксирует, что решило режим.
-function pickAuto({ env = process.env, systemLocale: systemTag, source } = {}) {
+function pickAuto({ env = process.env, systemLocale: systemTag, source }: Record<string, any> = {}) {
   const envResult = envLocale(env);
   if (envResult.code) return { language: envResult.code, mode: AUTO, source: source || 'env' };
   // LANG=C / POSIX: локаль задана, но языкового предпочтения нет — ru.
@@ -166,7 +165,7 @@ function pickAuto({ env = process.env, systemLocale: systemTag, source } = {}) {
 
 // Определение языка вместе с режимом и источником. systemLocale — тестовый хук:
 // реальная локаль машины не должна влиять на результат тестов.
-function detectInfo({ lang, config, env = process.env, systemLocale: system } = {}) {
+function detectInfo({ lang, config, env = process.env, systemLocale: system }: Record<string, any> = {}) {
   if (lang !== undefined) {
     const mode = resolveMode(lang);
     if (mode === AUTO) return pickAuto({ env, systemLocale: system, source: 'lang' });
@@ -183,7 +182,7 @@ function detectInfo({ lang, config, env = process.env, systemLocale: system } = 
   return pickAuto({ env, systemLocale: system });
 }
 
-function detect({ lang, config, env, systemLocale } = {}) {
+function detect({ lang, config, env, systemLocale }: Record<string, any> = {}) {
   return detectInfo({ lang, config, env, systemLocale }).language;
 }
 

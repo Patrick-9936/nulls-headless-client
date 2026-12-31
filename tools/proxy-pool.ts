@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Harvest + validate free proxies for the Nulls fleet.
@@ -356,7 +355,7 @@ async function runLoop(options, root, paths, foreground = true) {
     pending = false;
     if (runNow) continue;
     const delayMs = lastError ? Math.min(60000, cycleOptions.intervalSeconds * 1000) : cycleOptions.intervalSeconds * 1000;
-    await new Promise((resolve) => {
+    await new Promise<void>((resolve) => {
       wake = resolve;
       timer = setTimeout(() => {
         timer = null;

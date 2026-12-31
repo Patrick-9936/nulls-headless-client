@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Client-side proxy pool rotation: sticky (hash) selection per account,
@@ -33,7 +32,7 @@ function writeJsonAtomic(file, value) {
 function pruneBad(bad, now = Date.now()) {
   const out: Record<string, any> = {};
   if (!bad || typeof bad !== 'object' || Array.isArray(bad)) return out;
-  for (const [url, item] of Object.entries(bad)) {
+  for (const [url, item] of Object.entries(bad as Record<string, any>)) {
     if (item && Number(item.until) > now) out[url] = item;
   }
   return out;
@@ -89,7 +88,7 @@ function loadPoolEntries(poolFile, { now = Date.now() } = {}) {
   const raw = JSON.parse(fs.readFileSync(poolFile, 'utf8'));
   const list = Array.isArray(raw) ? raw : raw && raw.proxies;
   if (!Array.isArray(list)) {
-    const error = new Error('Proxy pool must contain a proxies array');
+    const error: Error & { code?: string } = new Error('Proxy pool must contain a proxies array');
     error.code = 'PROXY_POOL_INVALID';
     throw error;
   }

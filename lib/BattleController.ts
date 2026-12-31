@@ -1,10 +1,12 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Minimal automated battle controller: follows a waypoint (or nearest enemy),
 // aims at the nearest live enemy and issues movement/attack/super plus optional
 // gadget/emote/hypercharge inputs through BattleSession helpers.
 
 class BattleController {
+  _onWorld: any;
+  startAt: any;
+  stats: any;
   _onEnd: any;
   _onVision: any;
   blindInterval: any;

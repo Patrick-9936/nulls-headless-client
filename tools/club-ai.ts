@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // club-ai.js — держит аккаунт онлайн, читает клубный чат (24311/24312)
@@ -89,7 +88,7 @@ async function complete(history, key) {
         continue;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 160)}`);
-      const data = await res.json();
+      const data: any = await res.json();
       return data?.choices?.[0]?.message?.content ?? '';
     } catch (e) {
       lastError = e;

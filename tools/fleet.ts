@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('node:fs'),
   path = require('node:path'),
@@ -108,7 +107,7 @@ class FleetLog {
 function installTee(log) {
   for (const stream of [process.stdout, process.stderr]) {
     const original = stream.write.bind(stream);
-    stream.write = (chunk, encoding, callback) => {
+    (stream as any).write = (chunk, encoding, callback) => {
       log.write(chunk);
       return original(chunk, encoding, callback);
     };

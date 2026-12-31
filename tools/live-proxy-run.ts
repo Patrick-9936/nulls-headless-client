@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Run one client CLI command through fresh ProxyScrape proxies, one by one,
@@ -101,7 +100,7 @@ async function main() {
   const succeeded = [];
   for (let n = 0; n < Math.min(max, list.length); n++) {
     const url = list[n];
-    const { out } = await runOnce([...rest, '--proxy', url], {}, timeout);
+    const { out } = (await runOnce([...rest, '--proxy', url], {}, timeout)) as { out: string };
     const ok = /"confirmed":\s*true/.test(out) || /state":\s*"online"/.test(out);
     console.error(`[live-proxy-run] try ${n + 1}/${max} ${url} -> ${ok ? 'OK' : 'fail'}`);
     if (ok) {

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Fast game-handshake validation (ClientHello -> ServerHello) of a proxy list.
@@ -14,9 +13,9 @@ const outFile = path.resolve(ROOT, arg('out', '.runtime/good-proxies.txt'));
 const concurrency = Number(arg('concurrency', 150));
 const timeoutMs = Number(arg('timeout', 5000));
 const max = Number(arg('max', 0));
-let list = [...new Set(fs.readFileSync(listFile,'utf8').split('\n').map(s=>s.trim()).filter(Boolean))];
+let list: string[] = [...new Set<string>(fs.readFileSync(listFile,'utf8').split('\n').map(s=>s.trim()).filter(Boolean))];
 // interleave protocols
-const buckets = { socks5: [], socks4: [], http: [] };
+const buckets: Record<string, string[]> = { socks5: [], socks4: [], http: [] };
 for (const u of list) { const m = u.match(/^(socks5|socks4|http):/); if (m) buckets[m[1]].push(u); }
 const mixed = [];
 const keys = ['socks5','socks4','http'];

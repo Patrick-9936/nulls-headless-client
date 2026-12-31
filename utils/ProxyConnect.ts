@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('fs');
 const { AppError, codes, isAppError } = require('../lib/Errors');
@@ -115,15 +114,15 @@ async function tunnel(socket, host, port, proxy, command = 1, timeoutMs = Number
     fail(e);
     socket.destroy(e);
   }, timeoutMs);
-  const read = (size) =>
-    new Promise((resolve, reject) => {
+  const read = (size): Promise<Buffer> =>
+    new Promise<Buffer>((resolve, reject) => {
       if (failure) return reject(failure);
       pending = { size, resolve, reject };
       drain();
     });
   const exact = (n) => read((b) => (b.length >= n ? n : null));
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       const error = (e) => {
         socket.off('connect', ready);
         reject(normalizeProxyError(e, { host, port }));

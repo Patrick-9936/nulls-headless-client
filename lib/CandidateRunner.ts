@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const path = require('node:path'),
   fs = require('node:fs');
@@ -10,7 +9,32 @@ const MatchmakingGate = require('./MatchmakingGate');
 const regionCatalog = require('../data/regions.json');
 
 class Runner {
-  constructor(root, options = {}, ClientClass = Client) {
+  bots: any;
+  growBy: any;
+  growSeconds: any;
+  growthPaused: any;
+  max: any;
+  root: any;
+  startedAt: any;
+  stopReason: any;
+  target: any;
+  ClientClass: any;
+  concurrency: any;
+  files: any;
+  inflight: any;
+  initial: any;
+  matchmakingGate: any;
+  nextGrowth: any;
+  nextLaunch: any;
+  nextProxyRefresh: any;
+  onStop: any;
+  options: any;
+  regions: any;
+  rssLimit: any;
+  snapshotWarned: any;
+  stopping: any;
+  timer: any;
+  constructor(root, options: Record<string, any> = {}, ClientClass = Client) {
     this.ClientClass = ClientClass;
     this.root = root;
     this.options = options;
@@ -148,7 +172,7 @@ class Runner {
       battleTransport: this.options.battleTransport,
       onProxyPoolEmpty: () => this.refreshPool(),
     });
-    const bot = { index, client, cycle: new Cycle(), error: null, busy: false };
+    const bot: Record<string, any> = { index, client, cycle: new Cycle(), error: null, busy: false };
     this.bots.push(bot);
     this.inflight++;
     client.on('state', ({ state }) => {

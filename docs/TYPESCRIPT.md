@@ -1,10 +1,10 @@
 # TypeScript в Nulls headless client
 
-Статус на 2026-12-31 (раунд 2): **все исходники переведены на `.ts`** — 172 файла, ~49 600 строк,
-весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда. 91 файл
-(≈11 600 строк) проходит полную проверку типов без исключений; 81 файл (≈38 000 строк)
-перенесён механически и помечен `// @ts-nocheck` — типизация этих модулей ещё не выполнена
-(см. раздел «Статус типизации»).
+Статус на 2026-12-31 (раунд 3): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
+весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда.
+**127 файлов (≈23 000 строк) проходят полную проверку типов** без исключений;
+**45 файлов (≈26 600 строк) ещё помечены `// @ts-nocheck`** — 23 production-модуля
+и 22 теста (точный список ниже).
 
 Работа ведётся в отдельной копии `~/nulls-060-ts`, ветка `typescript-migration`; основной
 `~/nulls-060` не изменялся, VPS и GitHub не трогались.
@@ -36,70 +36,77 @@
 
 | | Файлов | Строк | Примечание |
 |---|---|---|---|
-| Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 584 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
-| Без `@ts-nocheck` (проверяются `tsc`) | 91 | 11 614 | в т.ч. все 15 файлов ручного раунда 1 и большинство тестов/сообщений/часть `lib`/`utils`/`Crypto` |
-| С `// @ts-nocheck` (типизация впереди) | 81 | 37 970 | перенесены механически; рантайм-код идентичен оригиналу |
+| Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 586 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
+| Без `@ts-nocheck` (проверяются `tsc`) | 127 | 22 982 | раунды 1–3: 14 → 91 → 127 файлов |
+| С `// @ts-nocheck` (типизация впереди) | 45 | 26 604 | 23 production-модуля + 22 теста |
 
-Полный список файлов с `@ts-nocheck`:
+Динамика: раунд 1 — 14 проверяемых файлов, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — **127**
+(`@ts-nocheck`: 81 → 45).
+
+### Осталось с `@ts-nocheck` (45)
+
+Production (23):
+- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки, оставить вендорным);
+- `Messaging/Messaging.ts` — 781 строка (диспетчер сообщений, 57 ошибок);
+- `TUI.ts` — 943 строки;
+- `lib/`: `Actions` (1305), `BattleVision` (2653), `CLI` (1169), `Client` (1085), `Connect` (586),
+  `Decode` (376), `Protocol` (356), `ProxyPool` (614), `Resident` (1206), `Spectate` (410),
+  `VisionSpectator` (801), `resp/fast_vm_sym2` (898), `resp/script_diff` (227), `resp/script_watch` (408);
+- `utils/LicensePoolClient.ts` (1037);
+- `tools/`: `check-accounts` (301), `create-many` (684), `license-pool` (698), `proxy-race-run` (151),
+  `proxy-watch` (295, топ-левел `return` в CJS-модуле — нужна обёртка в `main()`).
+
+Тесты (22): `account-region`, `auto-update`, `battle`, `battle-codec`, `brawltv`, `brawltv-spectator`,
+`candidates`, `connect`, `connect-cli`, `errors`, `errors-integration`, `fleet`, `integration-cli`,
+`integration-login`, `license-pool`, `license-pool-client`, `license-update`, `profile-social`,
+`proxy`, `recommended-clubs`, `resident`, `tui`.
+
+Точный список:
 
 ```sh
-cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts
+cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort
 ```
 
-Крупнейшие из них: `lib/BattleVision.ts` (2653), `lib/Actions.ts` (1305), `lib/Resident.ts` (1206),
-`lib/CLI.ts` (1169), `lib/Client.ts` (1085), `tools/fleet-run.ts` (1189), `utils/LicensePoolClient.ts` (1037),
-`lib/Protocol.ts` (356), `lib/CLI`-зависимый `TUI.ts` (943), `Messaging/Messaging.ts` (781),
-`lib/ProxyPool.ts` (614), `lib/Connect.ts` (586), `lib/Fleet.ts` (528), `utils/LicenseUpdater.ts` (575),
-`lib/VisionSpectator.ts` (801), `lib/BattleSession.ts` (360), `lib/CandidateRunner.ts` (285),
-`lib/CandidateLoop.ts` (114), `Crypto/NaClNative19.ts` (1303, вендорный порт TweetNaCl),
-`Messaging/challengeWorker.ts` (535, исполняется в `vm`), `lib/resp/*` (vm-скрипты).
-
-### Полностью типизированные модули (без `@ts-nocheck`, 91 файл)
+### Полностью проверяемые модули (без `@ts-nocheck`, 127 файлов)
 
 - `Program.ts` + `types/globals.d.ts`;
-- `DataStream/`: `ByteStream`, `Queue`;
-- `lib/`: `AccountLanguage`, `AccountLock`, `Args`, `CandidateLoop`, `ClubContext`, `Errors`,
-  `HomeRegion`, `MatchmakingGate`, `Nick`, `Store`, `VisionState`, `resp/asset`,
+- `DataStream/` (2): `ByteStream`, `Queue`;
+- `Crypto/` (7 из 8): `AndroidChallengeBridge`, `ModernCrypto`, `NaClV3`, `NativeCryptoPrimitives`,
+  `Nonce`, `NullsCrypto`, `PepperCrypto`;
+- `Messaging/` (15 из 16): `LogicLaserMessageFactory`, `challengeWorker`, `Messages/Client/*`
+  (AddFriend, ChangeName, ClientHello, Login, ModernClientHello, ModernLogin, SetAge, StartSpectate),
+  `Messages/Server/*` (HomeReady, LoginFailed, LoginOk, ServerHello, SimpleStatus);
+- `lib/` (27 из 41): `AccountLanguage`, `AccountLock`, `Accounts`, `Args`, `BattleController`,
+  `BattleProtocol`, `BattleSession`, `BrawlTV`, `CandidateLoop`, `CandidateRunner`, `ClubContext`,
+  `ClubStream`, `Errors`, `Fleet`, `HomeRegion`, `i18n`, `MatchmakingGate`, `Nick`, `Play`,
+  `ProxyRotator`, `ProxySources`, `SpectateUdp`, `Store`, `VisionState`, `resp/asset`,
   `resp/container`, `resp/fast_oracle`;
-- `Crypto/` (7 из 8): `AndroidChallengeBridge`, `ModernCrypto`, `NaClV3`,
-  `NativeCryptoPrimitives`, `Nonce`, `NullsCrypto`, `PepperCrypto`;
-- `Messaging/` (15 из 16): `LogicLaserMessageFactory`, `Messages/Client/*` (AddFriend,
-  ChangeName, ClientHello, Login, ModernClientHello, ModernLogin, SetAge, StartSpectate),
-  `Messages/Server/*` (HomeReady, LoginFailed, LoginOk, ServerHello, SimpleStatus),
-  `challengeWorker` (vm-скрипт, ошибок не даёт);
-- `utils/` (7 из 11): `ClubProtocol`, `Debugger`, `HomeAge`, `NullsLicense`, `Platform`,
-  `TagCodec`, `TeamCode`;
-- `tools/` (14 из 33): `accounts`, `battle-capture`, `battle-room`, `candidates`,
-  `club-relay-test`, `connect`, `i18n-check`, `license-pool-fetch`, `practice_session`,
-  `relay-probe`, `room-spam-bot`, `room_session`, `test-session`, `update`;
-- `tests/` (31 из 53): `accounts`, `battle-play`, `brawl-tv`, `brawltv-login`,
-  `challenge-20108`, `challenge-envelope`, `cli-options`, `club-protocol`, `compat-scripts`,
-  `hello-wire`, `home-region`, `i18n`, `integration-fleet`, `integrity-gate`, `license-mint`,
-  `license-source`, `login-ok`, `matchmaking`, `native-crypto`, `packaging`, `platform`,
-  `proxy-pool`, `request-challenge`, `resp-script`, `rtt`, `session-fleet`, `social-requests`,
-  `team-brawler`, `team-code`, `team-custom-map`, `watch`.
+- `utils/` (14 из 16): `AutoUpdate`, `ClubProtocol`, `Debugger`, `FingerprintProbe`, `HomeAge`,
+  `LibgInspector`, `LicenseMint`, `LicenseUpdater`, `NullsLicense`, `Platform`, `ProxyConnect`,
+  `TagCodec`, `TeamCode`, `UpdateTransport` (остался `LicensePoolClient`);
+- `tools/` (30 из 35): `accounts`, `battle-capture`, `battle-room`, `brawler-buy`, `brawler-setup`,
+  `candidates`, `club-ai`, `club-relay-test`, `connect`, `duo-bot`, `duo-race`, `fleet`, `fleet-run`,
+  `i18n-check`, `license-pool-fetch`, `live-proxy-race`, `live-proxy-run`, `mint-license`,
+  `practice_session`, `proxy-pool`, `proxy-run`, `proxy-validate`, `relay-probe`, `room-spam-bot`,
+  `room_session`, `test-session`, `update`, `update-license`, `warmup`, `watch`;
+- `tests/` (31 из 53).
 
-Точный список проверяемых файлов:
+### Раунд 3 — снятие `@ts-nocheck` (19 → 45 файлов осталось)
 
-```sh
-cd ~/nulls-060-ts && comm -23 <(git ls-files '*.ts' | grep -v '\.d\.ts$' | sort) \
-  <(grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort)
-```
+Снято 36 `@ts-nocheck` (раунд 2: 81 → 45) без изменения поведения:
 
-### Что было сделано механически (раунд 2)
-
-1. `git mv` всех оставшихся `.js` → `.ts` (включая `TUI.js`, тесты, `tools/`).
-2. В файлы без `import`/`export` добавлен `export {};` — иначе TypeScript считает их
-   глобальными скриптами и падает на дубликатах имён (`TS2451`). В `Crypto/NaClNative19.ts`
-   маркер вынесен наверх, вне IIFE-обёртки.
-3. В классы добавлены объявления полей (`prop: any;`) для устранения `TS2339`
-   (`useDefineForClassFields: false` → в JS-выводе они не появляются).
-4. `new Promise(` без типа → `new Promise<void>(` в местах, где `resolve()` вызывается без аргумента.
-5. Параметры `x = {}` → `x: Record<string, any> = {}` (там, где это не ломало деструктуризацию).
-6. Ошибки, которые не удалось закрыть механически (81 файл), помечены `// @ts-nocheck`;
-   типы-заглушки и `any`-обёртки в сигнатуры не вносились.
-7. `lib/CandidateRunner.ts` синхронизирован с исправленной версией из `~/nulls-060` (в старом
-   снимке была логика `action-failed`, из-за которой падал `tests/matchmaking.test.js`).
+- `utils/`: `AutoUpdate`, `UpdateTransport`, `FingerprintProbe`, `LibgInspector`, `LicenseMint`,
+  `ProxyConnect`, `LicenseUpdater` — аннотации параметров (`Record<string, any> = {}`), поля классов,
+  `new Promise<void>`, типы результатов;
+- `lib/`: `ProxyRotator`, `BattleProtocol`, `Play`, `SpectateUdp`, `ProxySources`, `i18n`,
+  `BrawlTV`, `Accounts`, `Fleet`, `BattleController`, `BattleSession`, `ClubStream`, `CandidateRunner`
+  — поля классов (`this.X =` больше не ошибка), `closed` в `UdpCipher`, `setStatus` с дефолтом;
+- `tools/`: `brawler-buy`, `brawler-setup`, `duo-bot`, `duo-race`, `fleet`, `fleet-run`,
+  `live-proxy-race`, `live-proxy-run`, `mint-license`, `proxy-pool`, `proxy-run`, `proxy-validate`,
+  `update-license`, `warmup`, `watch`, `club-ai` — `arg(name, fallback = undefined)`,
+  `Record<string, any>` для опций, `Promise<void>`, типы результатов `runOnce`;
+- `tools/proxy-watch` возвращён под `@ts-nocheck`: в CJS-модуле есть `return` на верхнем уровне
+  (в TS-модуле это ошибка `TS1108`), нужна обёртка в `main()`.
 
 ## Сборка и запуск
 
@@ -206,21 +213,24 @@ node --test --test-concurrency=1 dist/tests/matchmaking.test.js
    на машине сборки — рантайму нужен только Node 20+, `typescript` в рантайме не требуется.
 10. **`lib/resp/script.diff.json`, `data/libg.so`** — локальные/gitignored файлы, в `dist/` не копируются.
 
-## Дальше (порядок снятия `@ts-nocheck`)
+## Дальше (порядок снятия оставшихся 45 `@ts-nocheck`)
 
-1. `utils/`: `AutoUpdate`, `UpdateTransport`, `FingerprintProbe`, `LibgInspector`, `LicenseMint`,
-   `ProxyConnect` — по 2–14 ошибок на файл (пропущенные поля объектов, `unknown` после
-   `JSON.parse`, `new Promise<void>`).
-2. `lib/`: `Protocol`, `Decode`, `i18n`, `ProxySources`, `Accounts`, `ClubContext`, `ClubStream`,
-   `BrawlTV`, `BattleController`, `BattleProtocol`, `BattleSession`, `CandidateLoop`,
-   `CandidateRunner`, `Play`, `Spectate`, `SpectateUdp`, `VisionState`, `VisionSpectator`,
-   `Fleet`, `ProxyPool`, `ProxyRotator`, `Connect`.
-3. `Messaging/`: `Messaging`, `challengeWorker` (оставить), сообщения (`LoginFailedMessage`,
-   `SimpleStatusMessage` — 1–4 ошибки).
-4. `lib/Client`, `lib/CLI`, `lib/Actions`, `lib/Resident`, `lib/BattleVision` (крупные,
-   `BattleVision` — 600 ошибок: сканирование буферов и `this`-поля).
-5. `TUI.ts`, `tools/*`, тесты; после снятия всех `@ts-nocheck` — вернуть
-   `noImplicitAny`/`strictNullChecks` в `tsconfig.json` и включить `checkJs` не нужно.
+1. Тесты (22 файла, по 1–5 ошибок): `errors`, `errors-integration`, `connect-cli`, `brawltv`,
+   `auto-update`, `battle`, `candidates`, `fleet`, `proxy`, `license-pool` — `(err as any).code`,
+   `new Promise<void>`, `Record<string, any>` для моков; затем `account-region`, `battle-codec`,
+   `license-pool-client`, `license-update`, `tui`.
+2. `utils/LicensePoolClient.ts` (51 ошибка) — `httpGet`/`leaseBlock`/`resolveConfig` уже с
+   `Record<string, any>`, осталось: результаты-объекты, `catch (error)` → `error.code`.
+3. `lib/Decode.ts` (31), `lib/Spectate.ts` (25), `lib/Connect.ts` (38), `lib/ProxyPool.ts` (78),
+   `Messaging/Messaging.ts` (57) — типы результатов функций и `EventEmitter`-события.
+4. `tools/`: `check-accounts`, `create-many`, `license-pool`, `proxy-race-run`; `proxy-watch`
+   обернуть верхнеуровневый код в `main()`.
+5. `lib/Protocol.ts` (85), `lib/VisionSpectator.ts` (124), `lib/Client.ts` (47), `lib/CLI.ts` (67),
+   `lib/Resident.ts` (105), `lib/Actions.ts` (134), `lib/BattleVision.ts` (600 — поля классов и
+   сканирование буферов), `TUI.ts` (33).
+6. `Crypto/NaClNative19.ts` — вендорный код, оставить с `@ts-nocheck` и пометкой `vendor`.
+7. После снятия всех `@ts-nocheck` — вернуть `noImplicitAny: true`, `strictNullChecks: true`,
+   `useUnknownInCatchVariables: true` и остальные strict-флаги в `tsconfig.json`.
 
 ## Команды
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // duo-race.js — keep one account persistently online via a raced free proxy.
@@ -15,7 +14,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 
-function arg(name, fallback) {
+function arg(name, fallback = undefined) {
   const i = process.argv.indexOf('--' + name);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];
@@ -156,7 +155,7 @@ async function raceOnce(proxies) {
     let next = 0;
     let winner = null;
     let finished = false;
-    const active = new Set();
+    const active = new Set<any>();
 
     const finish = (code) => {
       if (finished) return;
@@ -247,7 +246,7 @@ async function main() {
       continue;
     }
     log('have', proxies.length, 'proxies');
-    const res = await raceOnce(proxies);
+    const res: any = await raceOnce(proxies);
     if (res.winner) {
       log('winner exited code', res.code, '— restarting race');
       await new Promise((r) => setTimeout(r, 1500));

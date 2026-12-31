@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Живой дашборд флота без интерактива: читает fleet-status.json, fleet.log,
@@ -178,7 +177,7 @@ function metricsOf(status, bots) {
 }
 
 function stateSummary(states) {
-  return Object.entries(states || {})
+  return Object.entries((states || {}) as Record<string, any>)
     .filter(([, count]) => Number(count) > 0)
     .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
     .map(([state, count]) => I18N.t('watch.stateCount', { state, count }))
@@ -237,7 +236,7 @@ function cachedLogTail(cache, file, lines) {
 
 // Единственная точка нормализации опций. cache (необязательный) живёт между кадрами
 // и избавляет живой цикл от повторного чтения лога и каталога результатов.
-function collectFrame({ root = ROOT, options, frameOptions, now = Date.now(), width, cache = null } = {}) {
+function collectFrame({ root = ROOT, options, frameOptions, now = Date.now(), width, cache = null }: Record<string, any> = {}) {
   const config = normalizeOptions(frameOptions ?? options ?? {});
   const process_ = fleetProcess(root);
   const statusFile = path.join(root, 'fleet-status.json');
@@ -530,7 +529,7 @@ function run({ root = ROOT, options = {}, flags = {}, env = process.env, print, 
     return Promise.resolve();
   }
 
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     let previous = 0;
     let stopped = false;
     let timer = null;

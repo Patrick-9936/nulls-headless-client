@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const net = require('net');
 const Hello = require('../Messaging/Messages/Client/ModernClientHelloMessage');
@@ -57,7 +56,7 @@ class Frames {
   next(ms) {
     if (this.queue.length) return Promise.resolve(this.queue.shift());
     if (this.error) return Promise.reject(this.error);
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => this.fail(new Error('Server response timed out')), ms);
       this.pending = { resolve, reject, timer };
     });
@@ -69,7 +68,7 @@ class Frames {
 async function connect(config) {
   const socket = new net.Socket(),
     frames = new Frames(socket);
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const t = setTimeout(() => {
       socket.destroy();
       reject(new Error('Connect timed out'));
@@ -118,7 +117,7 @@ async function verify(config, account, root, { helloOnly = false } = {}) {
     conn.socket.write(frame(c.packetIds.clientHello, hello(c)));
     let f = await conn.next(15000);
     if (f.id !== c.packetIds.serverHello) {
-      const e = new Error('ClientHello rejected: ' + (f.payload.length >= 4 ? f.payload.readInt32BE(0) : f.id));
+      const e: Error & { serverStatus?: number | null } = new Error('ClientHello rejected: ' + (f.payload.length >= 4 ? f.payload.readInt32BE(0) : f.id));
       e.serverStatus = f.id === c.packetIds.loginFailed && f.payload.length >= 4 ? f.payload.readInt32BE(0) : null;
       throw e;
     }

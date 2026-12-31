@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const net = require('net');
 const zlib = require('zlib');
@@ -13,8 +12,8 @@ function makeFrame(type, payload, version = 0) {
   return Buffer.concat([h, body]);
 }
 
-function readFrame(socket, timeoutMs = 8000) {
-  return new Promise((resolve, reject) => {
+function readFrame(socket, timeoutMs = 8000): Promise<any> {
+  return new Promise<any>((resolve, reject) => {
     let acc = Buffer.alloc(0),
       timer = setTimeout(() => done(reject, new Error('timeout')), timeoutMs);
     function cleanup() {
@@ -84,7 +83,7 @@ class Cursor {
 function parseProbePayload(payload) {
   const r = new Cursor(payload),
     status = r.u32(),
-    result = { status };
+    result: Record<string, any> = { status };
   if (status !== 7) return result;
   result.unknown0 = r.u32();
   result.unknown1 = r.u32();
@@ -122,7 +121,7 @@ async function probe({
   contentHash = 'lilmuff1',
 }) {
   const socket = new net.Socket();
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const onErr = (e) => {
       socket.off('connect', resolve);
       reject(e);
@@ -145,7 +144,7 @@ async function probe({
     s.writeInt(2);
     s.writeInt(2);
     socket.write(makeFrame(10100, s.getBytes(), 0));
-    const frame = await readFrame(socket, timeoutMs);
+    const frame = (await readFrame(socket, timeoutMs)) as { id: number; len: number; version: number; payload: Buffer };
     return { frame: { id: frame.id, length: frame.len, version: frame.version }, ...parseProbePayload(frame.payload) };
   } finally {
     socket.destroy();

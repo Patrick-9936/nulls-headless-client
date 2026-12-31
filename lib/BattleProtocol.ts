@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const S = require('../DataStream/ByteStream'),
   net = require('node:net'),
@@ -19,6 +18,7 @@ function readArray(s, maximum) {
 // Datagram after the 10-byte session header: [4-byte LE counter tag][Poly1305 tag 4..8 + ciphertext] = secretbox with
 // the 12 leading zeros stripped. The 4-byte tag is XORed into the 24-byte base nonce.
 class UdpCipher {
+  closed: any;
   counter: any;
   inboundNonce: any;
   key: any;

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const Decode = require('./Decode'),
   Protocol = require('./Protocol');
@@ -26,7 +25,7 @@ function channels(bytes) {
 }
 function nextUp(bytes) {
   const s = input(bytes),
-    result = { channel: s.readVInt(), marker: s.readVInt(), live: s.readBoolean() };
+    result: Record<string, any> = { channel: s.readVInt(), marker: s.readVInt(), live: s.readBoolean() };
   if (result.channel < 0) throw new Error('Неверный ID канала Brawl TV');
   if (result.live) {
     result.player = s.readLong();

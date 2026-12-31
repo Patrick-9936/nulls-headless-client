@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const S = require('../DataStream/ByteStream');
 const P = require('./Protocol');
@@ -20,13 +19,13 @@ function list(s, name) {
 // Запись ленты типа 9 (v70): две LogicLong, 7 VInt, список вложенных записей
 // (по 0x110 байт у нативного декодера libg 0x10622ac), три boolean-опции и VInt.
 function type9(s) {
-  const value = {
+  const value: Record<string, any> = {
     first: s.readLong(),
     second: s.readLong(),
     fields: Array.from({ length: 7 }, () => s.readVInt()),
   };
   value.items = Array.from({ length: list(s, 'type9') }, () => {
-    const item = {
+    const item: Record<string, any> = {
       index: s.readVInt(),
       player: s.readLong(),
       field: s.readVInt(),
@@ -59,7 +58,7 @@ function type9(s) {
 }
 function entry(s) {
   const type = s.readVInt();
-  const value = {
+  const value: Record<string, any> = {
     type,
     entryId: vintLong(s),
     player: vintLong(s),

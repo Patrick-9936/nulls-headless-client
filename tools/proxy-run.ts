@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // proxy-run.js — race any tool script through free proxies, on the fly (no pre-validation).
@@ -14,7 +13,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 
-function arg(name, fallback) {
+function arg(name, fallback = undefined) {
   const i = process.argv.indexOf('--' + name);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];
@@ -64,7 +63,7 @@ let next = 0;
 let tries = 0;
 let winner = null;
 let finished = false;
-const active = new Set();
+const active = new Set<any>();
 
 function lineOut(proxy, tag, text) {
   const line = `[${new Date().toISOString()}] [${tag}] [${proxy}] ${text}`;

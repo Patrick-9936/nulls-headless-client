@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { EventEmitter } = require('node:events');
 const dgram = require('node:dgram');
@@ -13,6 +12,7 @@ const Protocol = require('./BattleProtocol');
 // [10-byte session][VInt 24109][VInt length][VisionUpdateMessage].
 // v70.877 24112 carries a nullable 80-byte key (-1/absent = plaintext, confirmed live 28.12.2026).
 class UdpCipher {
+  closed: any;
   counter: any;
   inboundNonce: any;
   key: any;
@@ -130,7 +130,7 @@ class SpectateUdpSession extends EventEmitter {
       const socket = (this.socket = dgram.createSocket(net.isIP(this.info.host) === 6 ? 'udp6' : 'udp4'));
       socket.on('error', (e) => this.fail(e));
       socket.on('message', (bytes) => this.receive(bytes));
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         socket.once('error', reject);
         socket.connect(this.info.port, this.info.host, () => {
           socket.off('error', reject);

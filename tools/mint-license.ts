@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // mint-license.js — mint a unique Nulls APK licence blob (or patch the licence
@@ -44,7 +43,7 @@ Blob mode (default):
   -h, --help           show this help`;
 
 function parseArgs(argv) {
-  const opts = { json: false, dryRun: false, verify: false, deterministic: false, sha256: false, help: false };
+  const opts: Record<string, any> = { json: false, dryRun: false, verify: false, deterministic: false, sha256: false, help: false };
   const valueFlags = {
     '--in': 'in',
     '--out': 'out',

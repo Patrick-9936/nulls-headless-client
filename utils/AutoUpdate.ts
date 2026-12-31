@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('fs'),
   path = require('path'),
@@ -232,7 +231,7 @@ async function runUpdate(root, opts: Record<string, any> = {}, deps: Record<stri
         kind: 'server',
         details: { endpoint: 'verify' },
       });
-    const report = {
+    const report: Record<string, any> = {
       status: changes.length ? (opts.check ? 'update-available' : 'updated') : 'up-to-date',
       appVersion: candidate.appBinaryVersion,
       contentVersion: `${candidate.major}.${candidate.minor}.${candidate.build}`,
@@ -319,7 +318,7 @@ async function main(root, args = process.argv.slice(2)) {
           console.error('Update check failed: ' + e.message + '; current config retained');
         }
         if (!stop)
-          await new Promise((resolve) => {
+          await new Promise<void>((resolve) => {
             const t = setTimeout(resolve, opts.interval * 1000);
             wake = () => {
               clearTimeout(t);

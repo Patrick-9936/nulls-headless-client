@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 const fs = require('node:fs');
@@ -221,7 +220,7 @@ function parseText(text, protocol = 'socks5', options: Record<string, any> = {})
     const normalized = normalize(url, protocol, opts);
     if (normalized && !found.has(normalized)) found.set(normalized, normalized);
   };
-  const add = (proto, rawHost, rawPort, username, password) => {
+  const add = (proto, rawHost, rawPort, username = undefined, password = undefined) => {
     const host = String(rawHost || '').trim();
     const port = Number(rawPort);
     if (!IPV4.test(host) || isPrivateIPv4(host)) {

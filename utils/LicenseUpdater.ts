@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // LicenseUpdater — download/extract the Nulls APK license block
@@ -106,12 +105,12 @@ function cachedFresh({ root = ROOT, out = 'client-license.bin' } = {}) {
 }
 
 function timeoutError(timeoutMs, url) {
-  const error = new Error(`timeout after ${timeoutMs} ms: ${url}`);
+  const error: Error & { code?: string } = new Error(`timeout after ${timeoutMs} ms: ${url}`);
   error.code = 'ETIMEDOUT';
   return error;
 }
 
-async function request(url, init, { timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl } = {}) {
+async function request(url, init, { timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl }: Record<string, any> = {}) {
   const doFetch = fetchImpl || globalThis.fetch;
   if (typeof doFetch !== 'function') throw new Error('fetch is not available');
   const controller = new AbortController();
@@ -347,7 +346,7 @@ async function update(options: Record<string, any> = {}) {
     (!mirror.size || !local.meta.apk.size || Number(local.meta.apk.size) === mirror.size)
   );
   if (cacheFresh && !options.force) {
-    const result = {
+    const result: Record<string, any> = {
       ...base,
       ok: true,
       status: 'fresh',
@@ -465,7 +464,7 @@ async function update(options: Record<string, any> = {}) {
     }
   }
 
-  const result = {
+  const result: Record<string, any> = {
     ...base,
     ok: true,
     status: changed ? (shouldWrite ? 'updated' : 'available') : 'fresh',

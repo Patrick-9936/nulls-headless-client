@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // warmup.js — JavaScript port of warmup.rs (account warm-up for Nulls Brawl v70).
@@ -352,7 +351,7 @@ async function stepChangeName(accountPath, nick) {
 
 // ─────────────────────────────────── run ──────────────────────────────────────
 
-async function run({ account, age = 20, name, only } = {}) {
+async function run({ account, age = 20, name, only }: Record<string, any> = {}) {
   if (!account) throw new Error('warmup: --account is required');
   const log = (m) => console.error(`[warmup] ${m}`);
   if (!only || only === '1') {
@@ -390,7 +389,7 @@ function parseArgv(argv) {
 }
 
 if (require.main === module) {
-  const args = parseArgv(process.argv.slice(2));
+  const args: Record<string, any> = parseArgv(process.argv.slice(2));
   const age = args.age !== undefined ? Number(args.age) : 20;
   run({ account: args.account, age, name: args.name, only: args.only })
     .then(() => {

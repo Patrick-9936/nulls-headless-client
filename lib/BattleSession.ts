@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { EventEmitter } = require('node:events'),
   dgram = require('node:dgram'),
@@ -102,7 +101,7 @@ class BattleSession extends EventEmitter {
       const socket = (this.socket = dgram.createSocket(net.isIP(endpoint.host) === 6 ? 'udp6' : 'udp4'));
       socket.on('error', (e) => this.fail(e));
       socket.on('message', (bytes) => this.receive(bytes));
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         socket.once('error', reject);
         socket.connect(endpoint.port, endpoint.host, () => {
           socket.off('error', reject);
