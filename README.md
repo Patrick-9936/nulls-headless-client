@@ -37,9 +37,10 @@
 
 ## TypeScript-сборка
 
-В ветке `typescript-migration` исходники компилируются через `tsc` в `dist/` (CJS), часть модулей уже переведена на `.ts`.
+В ветке `typescript-migration` все исходники — `.ts` (172 файла) и компилируются через `tsc` в `dist/` (CJS, ES2022).
+91 файл проходит полную проверку типов, 81 перенесён механически с `// @ts-nocheck` (типизация продолжается).
 Запуск и тесты — из `dist/`: `npm run build && node dist/Program.js help`, `npm test`.
-Подробности, статус миграции и подводные камни — [`docs/TYPESCRIPT.md`](docs/TYPESCRIPT.md).
+Статус, список файлов, сборка и подводные камни — [`docs/TYPESCRIPT.md`](docs/TYPESCRIPT.md).
 
 ## Быстрый старт
 

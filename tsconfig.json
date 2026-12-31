@@ -3,8 +3,12 @@
     "target": "ES2022",
     "module": "commonjs",
     "moduleResolution": "node",
-    "lib": ["ES2022"],
-    "types": ["node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
     "allowJs": true,
     "checkJs": false,
     "noEmit": false,
@@ -17,7 +21,13 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "declaration": false,
-    "sourceMap": false
+    "sourceMap": false,
+    "strictNullChecks": false,
+    "useUnknownInCatchVariables": false,
+    "strictPropertyInitialization": false,
+    "strictFunctionTypes": false,
+    "noImplicitThis": false,
+    "useDefineForClassFields": false
   },
   "include": [
     "types/**/*.d.ts",
@@ -40,5 +50,10 @@
     "TUI.ts",
     "TUI.js"
   ],
-  "exclude": ["node_modules", "dist", ".runtime", "Nulls.js"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    ".runtime",
+    "Nulls.js"
+  ]
 }

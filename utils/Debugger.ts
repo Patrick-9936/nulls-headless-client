@@ -1,3 +1,4 @@
+export {};
 // Глобальный логгер: ставит global.Debugger. Используется через globalThis.Debugger
 // в LoginOkMessage, Accounts, CLI и TUI. Тип объявлен в types/globals.d.ts.
 

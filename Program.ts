@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+export {};
 // Точка входа: делегирует в lib/CLI. Ошибки с exitCode/kind обрабатываются здесь.
 interface CliError extends Error {
   exitCode?: number;
