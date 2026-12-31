@@ -1,4 +1,14 @@
 {
+  "14302": {
+    "encoder": "0x1051768",
+    "decoder": "0x10517c0",
+    "typeGetter": "0x1051804",
+    "versionGetter": "0x1051814",
+    "version": 11,
+    "command": "club-info",
+    "fields": "LogicLong targetId, Boolean, optional LogicLong (v70.877 libg)",
+    "source": "libg v70 70.877"
+  },
   "14303": {
     "encoder": "0xf31430",
     "decoder": "0xf3145c",

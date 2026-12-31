@@ -91,11 +91,64 @@ test('fresh 24304 confirms recommendations; malformed reply, refusal and disconn
 test('captured 24304 decodes all 50 recommended clubs without losing server order', () => {
   const clubs = Decode.recommendedClubs(fs.readFileSync(path.join(__dirname, 'fixtures/recommended-clubs.bin')));
   assert.equal(clubs.length, 50);
-  assert.equal(clubs[0].tag, '#GL0QVU0G0');
-  assert.equal(clubs.at(-1).tag, '#GYR8R8VJ0');
-  assert.equal(clubs[0].name, 'Execelente');
+  assert.equal(clubs[0].tag, '#GPYJ2R998');
+  assert.equal(clubs.at(-1).tag, '#GLVR99Q98');
+  assert.equal(clubs[0].name, 'Став. и Мат. Вз');
   assert.equal(clubs[0].memberCount, 13);
-  assert.equal(clubs[0].trophies, 8028963);
+  assert.equal(clubs[0].trophies, 911150);
+  assert.equal(clubs[0].requiredTrophies, 0);
+  assert.equal(clubs[0].type, 1);
+  assert.deepEqual(clubs[0].badge, { class: 8, index: 18 });
   assert.equal(clubs[0].region, null);
+  assert.equal(clubs.at(-1).name, 'Need For Speed');
+  assert.equal(clubs.at(-1).memberCount, 11);
+  assert.equal(clubs.at(-1).trophies, 2290079);
   assert.ok(clubs.every((c) => c.complete && c.tag && typeof c.name === 'string'));
+});
+
+test('club-info uses the v70.877 request version 11 and decodes the real club behind a recommendation', () => {
+  const target = '#GLVU80P28';
+  const packet = Protocol.encode('club-info', { clubTag: target });
+  assert.equal(packet.id, 14302);
+  assert.equal(packet.version, 11);
+  const s = Decode.stream(packet.payload);
+  const targetId = s.readLong();
+  assert.equal(require('../utils/TagCodec').logicLongToTag(targetId.hi, targetId.lo), target);
+  assert.equal(s.readBoolean(), false);
+  assert.equal(s.remaining(), 0);
+  const live = fs.readFileSync(path.join(__dirname, 'fixtures/recommended-clubs.bin'));
+  const listed = Decode.recommendedClubs(live).find((c) => c.tag === target);
+  assert.equal(listed.type, 1); // 24304 в v70.877 не отдаёт настоящий join-тип
+  const info = Decode.club(24301, fs.readFileSync(path.join(__dirname, 'fixtures/club-info-v70-live.bin')));
+  assert.equal(info.tag, target);
+  assert.equal(info.name, 'onyстalllеnный');
+  assert.equal(info.type, 2);
+  assert.equal(info.memberCount, 1);
+  assert.equal(info.requiredTrophies, 0);
+  assert.equal(info.secondaryName, 'RU');
+  assert.equal(info.description, 'anлack');
+  assert.equal(info.members.length, 1);
+  assert.equal(info.members[0].role, 2);
+});
+
+test('join-club treats club response 24333 as an immediate server refusal', async () => {
+  const client = new Client({ root: path.resolve(__dirname, '..') });
+  client.state = 'online';
+  client.messaging = {
+    send(id) {
+      assert.equal(id, 14305);
+      client._packet(24333, Buffer.from('2b00', 'hex'));
+    },
+  };
+  await assert.rejects(
+    () => Actions.execute(client, 'join-club', { clubTag: '#GLVU80P28' }),
+    (error) => {
+      assert.match(error.message, /ответ клуба 43/);
+      assert.equal(error.kind, 'server');
+      assert.equal(error.details.serverCode, 43);
+      assert.equal(error.details.clubCode, 43);
+      return true;
+    },
+  );
+  assert.equal(client.pending.size, 0);
 });

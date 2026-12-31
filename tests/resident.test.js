@@ -227,6 +227,75 @@ test('club join picks an open recommendation, falls back to club-request, and le
   assert.equal(resident.lastLeftTag, '#OPEN1');
 });
 
+test('club join verifies unreliable 24304 type via club-info and prefers real open clubs', async () => {
+  const client = fakeClient();
+  const actions = fakeActions({
+    'club-recommendations': () => ({
+      clubs: [
+        { tag: '#CLOSED', name: 'Closed', type: 1, memberCount: 3 },
+        { tag: '#OPEN2', name: 'Open', type: 1, memberCount: 5 },
+      ],
+    }),
+    'club-info': (c, args) => ({
+      confirmed: true,
+      club:
+        args.clubTag === '#CLOSED'
+          ? { tag: '#CLOSED', name: 'Closed', type: 2, memberCount: 3, requiredTrophies: 0 }
+          : { tag: '#OPEN2', name: 'Open', type: 1, memberCount: 5, requiredTrophies: 0 },
+    }),
+    'join-club': (c, args) => {
+      assert.equal(args.clubTag, '#OPEN2');
+      c.club = { tag: args.clubTag, name: 'Open' };
+      return { confirmed: true, club: c.club };
+    },
+  });
+  const { resident } = makeResident({ client, actions });
+  const joined = await resident.doClubJoin();
+  assert.equal(joined.action, 'club-join');
+  assert.equal(joined.ok, true);
+  assert.equal(resident.club().tag, '#OPEN2');
+  assert.ok(actions.calls.some((c) => c.command === 'club-info' && c.args.clubTag === '#CLOSED'));
+});
+
+test('club join sends a request without join-club when verified club-info says not open', async () => {
+  const client = fakeClient();
+  const actions = fakeActions({
+    'club-recommendations': () => ({ clubs: [{ tag: '#APPLY', name: 'Apply', type: 1, memberCount: 1 }] }),
+    'club-info': () => ({
+      confirmed: true,
+      club: { tag: '#APPLY', name: 'Apply', type: 2, memberCount: 1, requiredTrophies: 0 },
+    }),
+    'join-club': () => {
+      throw new Error('join-club must not be called for a verified non-open club');
+    },
+    'club-request': () => ({ confirmed: true, stage: 'pending' }),
+  });
+  const { resident } = makeResident({ client, actions });
+  const result = await resident.doClubJoin();
+  assert.equal(result.action, 'club-request');
+  assert.equal(result.ok, true);
+  assert.ok(!actions.calls.some((c) => c.command === 'join-club'));
+});
+
+test('clubMembers reads members from the club-info result wrapper', async () => {
+  const client = fakeClient({ club: { tag: '#CLUB', name: 'Club' } });
+  const actions = fakeActions({
+    'club-info': () => ({
+      confirmed: true,
+      club: {
+        tag: '#CLUB',
+        name: 'Club',
+        members: [{ hi: 0, lo: 2002, name: 'Mate', role: 1 }],
+      },
+    }),
+  });
+  const { resident } = makeResident({ client, actions });
+  const members = await resident.clubMembers();
+  assert.equal(members.length, 1);
+  assert.equal(members[0].name, 'Mate');
+  assert.equal(members[0].tag, require('../utils/TagCodec').logicLongToTag(0, 2002));
+});
+
 test('president never leaves the club', () => {
   const client = fakeClient({ club: { tag: '#CLUB' }, role: 2 });
   const { resident } = makeResident({ client, resident: { now: () => 10_000_000, leaveAfterMs: 0 } });

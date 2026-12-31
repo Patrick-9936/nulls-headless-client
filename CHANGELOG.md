@@ -5,6 +5,25 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Исправлено
+- **Рекомендованные клубы и связанные клубные команды (v70.877)**:
+  - `club-info` (14302) уходил с version 0 и игнорировался сервером: добавлена запись
+    `14302` в `docs/protocol-evidence.json` (version 11 по libg v70.877), живой ответ
+    24301 теперь разбирается; это же чинит `club-members`, `club-online`,
+    `club-settings` и `Resident.clubMembers`.
+  - `join-club` при отказе сервера получает 24333 (например код 43 для клуба с заявками)
+    и больше не висит до таймаута: 24333 включён в ошибки, `details.serverCode/clubCode`
+    заполняются.
+  - `Resident.doClubJoin` не доверяет полю `type` из 24304 (сервер отдаёт там `1` даже
+    для клубов с реальным `type:2`): кандидаты сверяются через `club-info`, открытые
+    идут первыми, для подтверждённого не-open клуба сразу шлётся `club-request`;
+    `clubMembers` читает `members` из `{club:{members}}`.
+  - Фикстура `tests/fixtures/recommended-clubs.bin` обновлена живым ответом 24304
+    (50 клубов), добавлена `club-info-v70-live.bin`; тесты `recommended-clubs` и
+    `resident` дополнены.
+
 ## [0.5.9] — 2026-12-31
 
 ### Исправлено
