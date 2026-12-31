@@ -226,6 +226,7 @@ const commands = {
     ],
   ],
   'team-brawler': ['tui.action.team-brawler', []],
+  'equip-brawler': ['tui.action.team-brawler', [['brawler', 'tui.field.brawler', 'text', '16:0', true], ['code', 'tui.field.code', 'text', undefined, true]]],
   top: [
     'tui.action.top',
     [

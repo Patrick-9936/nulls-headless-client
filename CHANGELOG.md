@@ -5,7 +5,7 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
-## [Unreleased]
+## [0.6.0] — 2026-12-31
 
 ### Добавлено
 - **Язык бота/аккаунта и лёгкая смена региона** (`lib/AccountLanguage.js`, `lib/ClubContext.js`,
@@ -64,8 +64,6 @@
 - Тесты: `recommended-clubs` 10/10, `resident` 18/18, `account-region` 20/20,
   `home-region`, `club-protocol`, `social-requests`; `node --check` затронутых файлов,
   `node tools/i18n-check.js`.
-
-## [0.6.0] — 2026-12-31
 
 ### Исправлено
 - **Рекомендованные клубы и связанные клубные команды (v70.877)**:
