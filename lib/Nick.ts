@@ -9,7 +9,7 @@
 //
 // Ограничения: только латиница/цифры/`_`, длина 3..15 (лимит ника в BS — 15).
 
-const LOWER = [
+const LOWER: string[] = [
   'kek', 'lol', 'zloy', 'krut', 'sliv', 'nub', 'pro', 'cheat', 'kid', 'boss', 'lurk',
   'smurf', 'toxic', 'rage', 'meme', 'pixel', 'lag', 'clutch', 'boost', 'carry', 'flex',
   'noob', 'tryhard', 'sweat', 'tilt', 'snipe', 'push', 'rush', 'camp', 'spray', 'peek',
@@ -17,7 +17,7 @@ const LOWER = [
   'brawl', 'gem', 'star', 'cube', 'trophy', 'club', 'skin', 'box', 'pass', 'quest',
 ];
 
-const WORDS = [
+const WORDS: string[] = [
   'Shadow', 'Blaze', 'Frost', 'Storm', 'Night', 'Ghost', 'Void', 'Neon', 'Steel', 'Crimson',
   'Lunar', 'Solar', 'Turbo', 'Hyper', 'Mega', 'Ultra', 'Micro', 'Pixel', 'Cyber', 'Glitch',
   'Rogue', 'Savage', 'Feral', 'Primal', 'Astral', 'Nova', 'Echo', 'Pulse', 'Hyper', 'Vortex',
@@ -26,21 +26,21 @@ const WORDS = [
   'Spike', 'Riot', 'Havoc', 'Chaos', 'Fury', 'Wrath', 'Bane', 'Hex', 'Jinx', 'Vex',
 ];
 
-const SLANG = [
+const SLANG: string[] = [
   'kekw', 'lmao', 'rofl', 'ezpz', 'ggwp', 'noscope', 'oneshot', 'clipit', 'rushb',
   'chill', 'vibe', 'lurk', 'grief', 'smurf', 'boosted', 'cracked', 'goated', 'sweaty',
   'tilted', 'mald', 'copium', 'hopium', 'gigachad', 'based', 'cringe', 'sus', 'yeet',
   'bruh', 'sheesh', 'bonk', 'yeet', 'zap', 'zoom', 'nyoom', 'woosh', 'boop', 'pew',
 ];
 
-const TAILS = ['x', 'z', 'q', 'v', 'k', 'ex', 'ix', 'oz', 'uk', 'ik', 'oo', 'ah', 'yn'];
+const TAILS: string[] = ['x', 'z', 'q', 'v', 'k', 'ex', 'ix', 'oz', 'uk', 'ik', 'oo', 'ah', 'yn'];
 
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const chance = (p) => Math.random() < p;
+const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
+const chance = (p: number): boolean => Math.random() < p;
 
 // лёгкий leet, но не в каждом слове
-function leet(word) {
-  const map = { a: '4', e: '3', o: '0', i: '1', s: '5' };
+function leet(word: string): string {
+  const map: Record<string, string> = { a: '4', e: '3', o: '0', i: '1', s: '5' };
   let out = '';
   for (const ch of word) {
     const low = ch.toLowerCase();
@@ -49,17 +49,17 @@ function leet(word) {
   return out;
 }
 
-function cap(word) {
+function cap(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-function digits(n = 2) {
+function digits(n = 2): string {
   let out = '';
   for (let i = 0; i < n; i++) out += Math.floor(Math.random() * 10);
   return out;
 }
 
-function scheme() {
+function scheme(): string {
   const r = Math.random();
   if (r < 0.34) {
     // одно слово, иногда строчными
@@ -92,7 +92,7 @@ function scheme() {
   return pick(WORDS).toLowerCase() + '_' + pick(WORDS).toLowerCase();
 }
 
-function makeName(used = new Set()) {
+function makeName(used: Set<string> = new Set()): string {
   for (let i = 0; i < 200; i++) {
     let name = scheme();
     if (chance(0.12)) name = leet(name);
@@ -109,4 +109,4 @@ function makeName(used = new Set()) {
   return 'gx' + Date.now().toString(36).slice(-6);
 }
 
-module.exports = { makeName, scheme, leet, SLANG, WORDS, LOWER };
+export = { makeName, scheme, leet, SLANG, WORDS, LOWER };

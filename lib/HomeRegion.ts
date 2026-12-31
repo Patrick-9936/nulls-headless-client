@@ -18,7 +18,15 @@ const MAX_ANCHORS = 8;
 const MAX_CANDIDATES = 64;
 const MAX_SCAN_BYTES = 1024 * 1024;
 
-function countryAt(buffer, offset) {
+interface RegionRecord {
+  country: string;
+  host: string;
+  offset: number;
+}
+
+type HomeRegionResult = (RegionRecord & { readonly method?: string }) | null;
+
+function countryAt(buffer: Buffer, offset: number): RegionRecord | null {
   if (offset < 0 || offset + 10 > buffer.length) return null;
   if (buffer.readUInt32BE(offset) !== 2) return null;
   const country = buffer.subarray(offset + 4, offset + 6).toString('ascii');
@@ -33,8 +41,8 @@ function countryAt(buffer, offset) {
 
 // Ищет пару строго за якорем. Если якорей несколько и валидных пар тоже
 // несколько — не угадываем: пусть решает скан.
-function byAnchor(buffer) {
-  let found = null;
+function byAnchor(buffer: Buffer): RegionRecord | null {
+  let found: RegionRecord | null = null;
   let from = 0;
   for (let n = 0; n < MAX_ANCHORS; n += 1) {
     const at = buffer.indexOf(ANCHOR, from);
@@ -51,7 +59,7 @@ function byAnchor(buffer) {
 
 // Фолбэк: прежний побайтовый скан, но кандидатов не больше MAX_CANDIDATES,
 // а сам проход ограничен MAX_SCAN_BYTES, чтобы мусорный буфер не крутил цикл.
-function byScan(buffer) {
+function byScan(buffer: Buffer): RegionRecord | null {
   const end = Math.min(buffer.length, MAX_SCAN_BYTES);
   let candidates = 0;
   for (let offset = 0; offset + 10 <= end; offset += 1) {
@@ -65,16 +73,20 @@ function byScan(buffer) {
   return null;
 }
 
-function found(record, method) {
+function found(record: RegionRecord, method: 'anchor' | 'scan'): RegionRecord & { readonly method: string } {
   // method читается как обычное свойство, но не перечисляется: старый
   // tests/account-region.test.js сравнивает результат целиком через deepEqual.
-  return Object.defineProperty(record, 'method', { value: method, enumerable: false });
+  return Object.defineProperty(record, 'method', { value: method, enumerable: false }) as RegionRecord & {
+    readonly method: string;
+  };
 }
 
-module.exports = function homeRegion(payload) {
+function homeRegion(payload: Buffer | Uint8Array | string | null | undefined): HomeRegionResult {
   const buffer = Buffer.isBuffer(payload) ? payload : Buffer.from(payload || []);
   const exact = byAnchor(buffer);
   if (exact) return found(exact, 'anchor');
   const scanned = byScan(buffer);
   return scanned ? found(scanned, 'scan') : null;
-};
+}
+
+export = homeRegion;

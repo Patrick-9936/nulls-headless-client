@@ -1,15 +1,44 @@
+// Player tag <-> Supercell encoded ID <-> LogicLong (hi/lo) <-> decimal.
 const PLAYER_CHARS = '0289PYLQGRJCUV';
 const BASE = BigInt(PLAYER_CHARS.length);
 
-function normalizeTag(tag) {
+interface LogicLong {
+  hi: number;
+  lo: number;
+  value: bigint;
+  encodedId: bigint;
+  tag: string;
+}
+
+interface PartialLogicLong {
+  hi: number;
+  lo: number;
+  value: bigint;
+  encodedId?: bigint;
+  tag?: string;
+}
+
+interface TagDescription {
+  tag: string;
+  encodedTagId: string;
+  high: number;
+  low: number;
+  logicLongDecimal: string;
+}
+
+function normalizeTag(tag: unknown): string {
   if (tag === undefined || tag === null) throw new Error('Player tag is empty');
-  const clean = String(tag).trim().toUpperCase().replace(/^#/, '').replace(/O/g, '0');
+  const clean = String(tag)
+    .trim()
+    .toUpperCase()
+    .replace(/^#/, '')
+    .replace(/O/g, '0');
   if (!clean) throw new Error('Player tag is empty');
   return clean;
 }
 
 // Supercell tag integer. This is NOT the same thing as the 64-bit LogicLong.
-function tagToEncodedId(tag) {
+function tagToEncodedId(tag: unknown): bigint {
   const clean = normalizeTag(tag);
   let value = 0n;
   for (const ch of clean) {
@@ -20,7 +49,7 @@ function tagToEncodedId(tag) {
   return value;
 }
 
-function encodedIdToTag(value) {
+function encodedIdToTag(value: bigint | number | string): string {
   let v = BigInt(value);
   if (v < 0n) throw new Error('Encoded tag ID must be non-negative');
   if (v === 0n) return '#0';
@@ -35,7 +64,7 @@ function encodedIdToTag(value) {
 
 // Brawl/Supercell player tags pack LogicLong as:
 // encodedTagId = (low << 8) | (high & 0xff)
-function tagToLogicLong(tag) {
+function tagToLogicLong(tag: unknown): LogicLong {
   const encodedId = tagToEncodedId(tag);
   const hi = Number(encodedId & 0xffn) >>> 0;
   const loBig = encodedId >> 8n;
@@ -45,25 +74,25 @@ function tagToLogicLong(tag) {
   return { hi, lo, value: logicLong, encodedId, tag: '#' + normalizeTag(tag) };
 }
 
-function logicLongPartsToEncodedId(hi, lo) {
+function logicLongPartsToEncodedId(hi: number, lo: number): bigint {
   const h = BigInt(Number(hi) >>> 0);
   const l = BigInt(Number(lo) >>> 0);
   if (h > 255n) throw new Error('Player-tag high ID must fit in 8 bits (0..255)');
   return (l << 8n) | h;
 }
 
-function logicLongToTag(hi, lo) {
+function logicLongToTag(hi: number, lo: number): string {
   return encodedIdToTag(logicLongPartsToEncodedId(hi, lo));
 }
 
-function decimalLogicIdToParts(id) {
+function decimalLogicIdToParts(id: unknown): PartialLogicLong {
   const text = String(id).trim();
   if (!/^\d+$/.test(text)) throw new Error('LogicLong decimal ID must contain digits only');
   const value = BigInt(text);
   if (value < 0n || value > 0xffffffffffffffffn) throw new Error('LogicLong decimal ID must fit uint64');
   const hi = Number((value >> 32n) & 0xffffffffn) >>> 0;
   const lo = Number(value & 0xffffffffn) >>> 0;
-  const result = { hi, lo, value };
+  const result: PartialLogicLong = { hi, lo, value };
   if (hi <= 255) {
     result.encodedId = logicLongPartsToEncodedId(hi, lo);
     result.tag = encodedIdToTag(result.encodedId);
@@ -73,7 +102,7 @@ function decimalLogicIdToParts(id) {
 
 const decimalIdToLogicLong = decimalLogicIdToParts;
 
-function describeTag(tag) {
+function describeTag(tag: unknown): TagDescription {
   const p = tagToLogicLong(tag);
   return {
     tag: p.tag,
@@ -84,7 +113,7 @@ function describeTag(tag) {
   };
 }
 
-module.exports = {
+export = {
   PLAYER_CHARS,
   normalizeTag,
   tagToEncodedId,

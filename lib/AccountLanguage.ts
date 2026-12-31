@@ -3,7 +3,23 @@
 // preferredLanguage в modern) и для фильтрации рекомендаций клубов.
 // Не путать с языком интерфейса CLI/TUI (lib/i18n.js): каталоги интерфейса
 // есть только для ru/en/tr/zh, а сетевой язык поддерживает больше кодов.
-const LANGUAGES = {
+interface LanguageEntry {
+  locale: string;
+  preferredLanguage: string;
+  name: string;
+}
+
+interface ResolvedLanguage extends LanguageEntry {
+  lang: string;
+}
+
+type AccountLike = Record<string, unknown> & {
+  lang?: string;
+  locale?: string;
+  preferredLanguage?: string;
+};
+
+const LANGUAGES: Record<string, LanguageEntry> = {
   ru: { locale: 'ru-RU', preferredLanguage: 'ru', name: 'Русский' },
   en: { locale: 'en-US', preferredLanguage: 'en', name: 'English' },
   tr: { locale: 'tr-TR', preferredLanguage: 'tr', name: 'Türkçe' },
@@ -52,7 +68,7 @@ const LANGUAGES = {
   ko: { locale: 'ko-KR', preferredLanguage: 'ko', name: '한국어' },
 };
 
-const COUNTRY_DEFAULT_LANGUAGE = {
+const COUNTRY_DEFAULT_LANGUAGE: Record<string, string> = {
   TR: 'tr',
   RU: 'ru',
   KZ: 'ru',
@@ -124,7 +140,7 @@ const COUNTRY_DEFAULT_LANGUAGE = {
   HK: 'zh',
 };
 
-function normalizeBase(value) {
+function normalizeBase(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const base = value
     .trim()
@@ -138,7 +154,7 @@ function normalizeBase(value) {
   return base;
 }
 
-function resolve(value) {
+function resolve(value: unknown): ResolvedLanguage | null {
   if (value == null) return null;
   const text = String(value).trim();
   if (!text) return null;
@@ -149,37 +165,38 @@ function resolve(value) {
   return byName ? { lang: byName, ...LANGUAGES[byName] } : null;
 }
 
-function fromAccount(account) {
+function fromAccount(account: unknown): ResolvedLanguage | null {
   if (!account || typeof account !== 'object') return null;
   for (const key of ['lang', 'language', 'preferredLanguage', 'locale']) {
-    const found = resolve(account[key]);
+    const found = resolve((account as AccountLike)[key]);
     if (found) return found;
   }
   return null;
 }
 
-function apply(account, language) {
+function apply(account: unknown, language: ResolvedLanguage | null | undefined): ResolvedLanguage | null {
   if (!account || typeof account !== 'object' || !language) return null;
-  account.lang = language.lang;
-  account.locale = language.locale;
-  account.preferredLanguage = language.preferredLanguage;
+  const target = account as AccountLike;
+  target.lang = language.lang;
+  target.locale = language.locale;
+  target.preferredLanguage = language.preferredLanguage;
   return language;
 }
 
-function fromCountry(country) {
+function fromCountry(country: unknown): ResolvedLanguage | null {
   if (!country) return null;
   return resolve(COUNTRY_DEFAULT_LANGUAGE[String(country).trim().toUpperCase()] || null);
 }
 
-function codes() {
+function codes(): string[] {
   return Object.keys(LANGUAGES);
 }
 
-function list() {
+function list(): Array<{ code: string } & LanguageEntry> {
   return codes().map((code) => ({ code, ...LANGUAGES[code] }));
 }
 
-module.exports = {
+export = {
   LANGUAGES,
   COUNTRY_DEFAULT_LANGUAGE,
   normalizeBase,

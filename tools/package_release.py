@@ -99,15 +99,30 @@ def tracked_files(root: Path):
     return {name for name in out.decode('utf-8').split('\0') if name}
 
 
-def collect(root: Path, files: set, directories: set, production: set, tracked: set = None):
+def collect(root: Path, files: set, directories: set, production: set, tracked: set = None, source: Path = None):
+    """Собирает файлы релиза.
+
+    root   — корень репозитория (package-lock.json, node_modules, Nulls.js);
+    source — откуда берутся файлы приложения; после TypeScript-миграции это dist/
+             (собранный tsc + scripts/copy-assets.js), иначе совпадает с root.
+    node_modules всегда берётся из root и только production-пакеты из package-lock.json.
+    """
+    source = source or root
     entries = []
+    seen = set()
     # Sort by POSIX path, not by Path object, so the order is identical on every OS.
-    for p in sorted(root.rglob('*'), key=lambda item: item.relative_to(root).as_posix()):
-        rel = p.relative_to(root)
+    for p in sorted(source.rglob('*'), key=lambda item: item.relative_to(source).as_posix()):
+        rel = p.relative_to(source)
         if not p.is_file() or p.is_symlink():
             continue
-        # node_modules is installed locally (gitignored); every other path must be tracked.
-        if tracked is not None and 'node_modules' not in rel.parts and rel.as_posix() not in tracked:
+        # node_modules is installed locally (gitignored); every other path must be tracked,
+        # но только когда источник — само рабочее дерево (dist/ генерируется сборкой).
+        if (
+            tracked is not None
+            and source == root
+            and 'node_modules' not in rel.parts
+            and rel.as_posix() not in tracked
+        ):
             continue
         if any(x in EXCLUDED_DIRS for x in rel.parts):
             continue
@@ -121,6 +136,21 @@ def collect(root: Path, files: set, directories: set, production: set, tracked: 
         if keys and any(key not in production for key in keys):
             continue
         entries.append((rel, p.read_bytes()))
+        seen.add(rel.as_posix())
+    if source != root:
+        nm = root / 'node_modules'
+        if nm.is_dir():
+            for p in sorted(nm.rglob('*'), key=lambda item: item.relative_to(nm).as_posix()):
+                if not p.is_file() or p.is_symlink():
+                    continue
+                rel = Path('node_modules') / p.relative_to(nm)
+                if rel.as_posix() in seen or npm_artifact(rel):
+                    continue
+                keys = package_keys(rel)
+                if not keys or any(key not in production for key in keys):
+                    continue
+                entries.append((rel, p.read_bytes()))
+    entries.sort(key=lambda item: item[0].as_posix())
     return entries
 
 
@@ -266,12 +296,19 @@ def main(argv) -> int:
     license_path = Path(config['clientLicensePath'])
     assert not license_path.is_absolute() and '..' not in license_path.parts
 
+    # После TypeScript-миграции приложение собирается в dist/ (tsc + copy-assets.js).
+    # Бандлим именно dist/: исходники .ts в релиз не попадают, node_modules — из корня.
+    source = ROOT / 'dist'
+    if not source.is_dir():
+        print(json.dumps({'error': 'dist/ не собран: сначала выполните npm run build'}))
+        return 2
     entries = collect(
         ROOT,
         set(FILES) | DOC_FILES | {license_path.as_posix()},
         DIRECTORIES,
         production_packages(ROOT),
-        tracked=tracked_files(ROOT),
+        tracked=None if source != ROOT else tracked_files(ROOT),
+        source=source,
     )
     single_bytes = build_bundle(version, entries)
 

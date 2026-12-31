@@ -20,8 +20,15 @@ GitHub Release с zip и однофайловым бандлом.
 
 ```sh
 npm ci --ignore-scripts
-npm run bundle        # python3 tools/package_release.py
+npm run build         # tsc -> dist/ + scripts/copy-assets.js (после TypeScript-миграции)
+npm run bundle        # python3 tools/package_release.py — бандлит dist/
 ```
+
+После TypeScript-миграции `package_release.py` берёт файлы приложения из `dist/`
+(`node_modules` — из корня, только production-пакеты). Перед упаковкой обязателен
+`npm run build`; без `dist/` скрипт вернёт ошибку. `Nulls.js` нужно пересобрать и
+закоммитить, затем `node Nulls.js --self-test` и `npm run bundle:check`.
+
 
 Скрипт делает две вещи:
 

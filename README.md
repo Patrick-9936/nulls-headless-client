@@ -35,6 +35,12 @@
 история проверок — [`docs/VERIFICATION.md`](docs/VERIFICATION.md) и
 `node Program.js features`.
 
+## TypeScript-сборка
+
+В ветке `typescript-migration` исходники компилируются через `tsc` в `dist/` (CJS), часть модулей уже переведена на `.ts`.
+Запуск и тесты — из `dist/`: `npm run build && node dist/Program.js help`, `npm test`.
+Подробности, статус миграции и подводные камни — [`docs/TYPESCRIPT.md`](docs/TYPESCRIPT.md).
+
 ## Быстрый старт
 
 ### Одним файлом

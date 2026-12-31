@@ -7,6 +7,8 @@ import globals from 'globals';
 /** Файлы, которые не проверяем: сборка, шаблон бандла, фикстуры тестов. */
 const IGNORED = [
   'node_modules/**',
+  'dist/**',
+  'types/**',
   'Nulls.js',
   'tools/single-file.template',
   'tests/fixtures/**',

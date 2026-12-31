@@ -1,3 +1,10 @@
+// Разбор argv: --boolean, --key=value, --key value, алиасы (--no-verify, --proxy-pool).
+// Возвращает { options, positional }; имена опций переводятся в camelCase.
+interface ParsedArgs {
+  options: Record<string, unknown>;
+  positional: string[];
+}
+
 const booleans = new Set([
   'refresh',
   'experimental',
@@ -38,9 +45,10 @@ const booleans = new Set([
   'practice',
   'license-installed',
 ]);
-function parse(argv) {
-  const options = {},
-    positional = [];
+
+function parse(argv: string[]): ParsedArgs {
+  const options: Record<string, unknown> = {},
+    positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const item = argv[i];
     if (!item.startsWith('--')) {
@@ -57,7 +65,7 @@ function parse(argv) {
       options.verifyRegion = false;
       continue;
     }
-    const key = raw.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    const key = raw.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
     if (booleans.has(raw)) options[key] = inline.length ? !['false', '0', 'no'].includes(inline.join('=')) : true;
     else {
       const value = inline.length ? inline.join('=') : argv[++i];
@@ -66,9 +74,10 @@ function parse(argv) {
     }
   }
   for (const key of ['accept', 'familyFriendly', 'disabled']) {
-    if (typeof options[key] === 'string') options[key] = !['false', '0', 'no'].includes(options[key]);
+    if (typeof options[key] === 'string') options[key] = !['false', '0', 'no'].includes(options[key] as string);
   }
-  if (options.modifiers !== undefined) options.modifiers = options.modifiers.split(',').filter(Boolean).map(Number);
+  if (options.modifiers !== undefined) options.modifiers = String(options.modifiers).split(',').filter(Boolean).map(Number);
   return { options, positional };
 }
-module.exports = { parse };
+
+export = { parse };
