@@ -7,7 +7,7 @@ const PAYLOAD='__PAYLOAD__',DIGEST='__DIGEST__';
 let decoded;
 function readBundle(){
  if(decoded)return decoded;
- const bytes=zlib.gunzipSync(Buffer.from(PAYLOAD,'base64'),{maxOutputLength:32*1024*1024});
+ const bytes=zlib.gunzipSync(Buffer.from(PAYLOAD,'base64'),{maxOutputLength:256*1024*1024});
  if(crypto.createHash('sha256').update(bytes).digest('hex')!==DIGEST)throw Error('Повреждён встроенный клиент');
  const bundle=JSON.parse(bytes);
  if(bundle.version!==VERSION || !Array.isArray(bundle.files))throw Error('Неверный формат сборки');
