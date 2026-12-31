@@ -126,18 +126,14 @@ function runCleanup() {
 }
 
 function ownedPID() {
-  const pid = Number(fs.existsSync(PID) ? fs.readFileSync(PID, 'utf8') : 0);
+  const pid = Number(fs.existsSync(PID) ? fs.readFileSync(PID, "utf8") : 0);
   if (!Number.isInteger(pid) || pid < 1) return null;
   try {
     process.kill(pid, 0);
-    if (
-      fs.existsSync(`/proc/${pid}/cmdline`) &&
-      !fs.readFileSync(`/proc/${pid}/cmdline`).includes(Buffer.from(__filename))
-    )
-      return null;
+    if (!require("../utils/ProcessMatch").scriptMatches(pid, __filename)) return null;
     return pid;
   } catch (error) {
-    if (error.code === 'EPERM')
+    if (error.code === "EPERM")
       console.error(`fleet.pid указывает на процесс ${pid}, принадлежащий другому пользователю; уберите файл вручную`);
     return null;
   }

@@ -440,16 +440,28 @@ function makeLibgReader() {
     const fs = require('node:fs');
     const p = workerData && workerData.libgPath;
     if (!p || !fs.existsSync(p)) return () => Buffer.alloc(8);
-    const fd = fs.openSync(p, 'r');
-    const head = Buffer.alloc(4096);
-    fs.readSync(fd, head, 0, 4096, 0);
+    // Open/read/close per call: a persistent fd opened here was never closed and
+    // leaked one descriptor per 20108 executeCode challenge (EMFILE on long sessions).
     return (off, size) => {
       off = Number(off) || 0;
       if (off < 0) off = 0;
-      if (off + size <= head.length) return head.subarray(off, off + size);
-      const tmp = Buffer.alloc(size);
-      fs.readSync(fd, tmp, 0, size, off);
-      return tmp;
+      const len = Math.max(0, Number(size) || 0);
+      if (!len) return Buffer.alloc(0);
+      let fd;
+      try {
+        fd = fs.openSync(p, 'r');
+        const tmp = Buffer.alloc(len);
+        const read = fs.readSync(fd, tmp, 0, len, off);
+        return read === len ? tmp : tmp.subarray(0, Math.max(0, read));
+      } catch {
+        return Buffer.alloc(len);
+      } finally {
+        if (fd !== undefined) {
+          try {
+            fs.closeSync(fd);
+          } catch {}
+        }
+      }
     };
   } catch {
     return () => Buffer.alloc(8);

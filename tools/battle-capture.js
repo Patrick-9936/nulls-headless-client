@@ -39,8 +39,19 @@ function parseVisionWrapper(payload) {
 }
 
 async function main() {
-  const { options } = parse(process.argv.slice(2));
+  const { options, positional } = parse(process.argv.slice(2));
   if (!options.account) throw new Error('--account обязателен');
+  // --send-input X Y: Args.parse takes X as the flag value and Y as the next positional.
+  let sendInput = null;
+  if (options.sendInput !== undefined && options.sendInput !== true) {
+    const x = Number(options.sendInput);
+    const y = Number(positional[0]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      console.error('--send-input X Y: нужны два числа, например --send-input 100 200');
+      process.exit(2);
+    }
+    sendInput = { x: Math.round(x), y: Math.round(y) };
+  }
   const mode = options.mode || 'practice';
   const listen = Number(options.listen ?? 20);
   const quiet = !!options.quiet;
@@ -159,6 +170,10 @@ async function main() {
     try {
       const v = parseVisionWrapper(p.payload);
       saved++;
+      if (sendInput && saved === 1) {
+        const index = client.battleSession?.queueInput({ type: 2, x: sendInput.x, y: sendInput.y });
+        console.log(`[input] move ${sendInput.x},${sendInput.y} queued index=${index}`);
+      }
       if (outFile) {
         const h = Buffer.alloc(4);
         h.writeUInt32BE(p.payload.length, 0);

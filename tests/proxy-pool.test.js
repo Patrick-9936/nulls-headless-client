@@ -35,10 +35,13 @@ test('ProxySources parses text, JSON, rejects private and credentials by default
   assert.deepEqual(Sources.parseText('socks5://u:p@1.2.3.4:1080', 'socks5', { auth: true }), ['socks5://u:p@1.2.3.4:1080']);
   const json = JSON.stringify({ data: [{ ip: '9.8.7.6', port: 1080, protocols: ['socks5'] }, { ip: '9.8.7.5', port: 3128, protocols: ['http'] }] });
   assert.deepEqual(Sources.parseText(json, 'socks5', {}).sort(), ['http://9.8.7.5:3128', 'socks5://9.8.7.6:1080']);
-  assert.equal(Sources.sources.length, 61);
+  // 61 original socks5/http sources + 18 socks4 sources added for SOCKS4/SOCKS4a support.
+  assert.equal(Sources.sources.length, 79);
   assert.ok(
     Sources.sources.every((s) => ['socks5', 'socks4', 'http'].includes(s.protocol) && s.url.startsWith('https://')),
   );
+  assert.ok(Sources.sources.some((s) => s.protocol === 'socks4'));
+  assert.equal(Sources.normalize('socks4a://9.9.9.9:1080'), 'socks4://9.9.9.9:1080');
 });
 
 test('Args maps --proxy-pool to proxyPoolFile and keeps --proxy', () => {

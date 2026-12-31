@@ -20,8 +20,15 @@ const account = arg('account');
 const proxy = arg('proxy');
 const code = arg('code', 'XDFWWWQ');
 const brawlerArg = String(arg('brawler', '16:1'));
-const idx = Number(brawlerArg.includes(':') ? brawlerArg.split(':')[1] : brawlerArg.replace(/^1600/, ''));
+let idx;
+try {
+  idx = Protocol.brawlerIndex(brawlerArg);
+} catch (error) {
+  console.error(`brawler-setup: --brawler ${JSON.stringify(brawlerArg)}: ${error.message}`);
+  process.exit(2);
+}
 const noBuy = !!arg('no-buy', false);
+const levelUp = !!arg('level-up', false);
 const turnVersion = Number(arg('version', 9));
 if (!account || !proxy) {
   console.error('usage: brawler-setup.js --account FILE --proxy URL --brawler 16:N [--code ROOM] [--no-buy]');
@@ -91,7 +98,9 @@ async function main() {
   // 1) leave room if in one
   if (client.team) {
     log('leaving room...');
-    client.messaging.send(14353, Buffer.alloc(0), 0);
+    // 14353 has version 23 in v70.877 (docs/protocol-evidence.json); version 0 was ignored by the server.
+    const leave = Protocol.encode('leave-room', {});
+    client.messaging.send(leave.id, leave.payload, leave.version);
     const left = await waitType([24125, 24124], 3000);
     log('leave result', left ? left.type : 'timeout', 'team=', client.team?.code || null);
     await pause(300);
@@ -101,6 +110,12 @@ async function main() {
     endTurn(560, (s) => { s.writeVInt(16); s.writeVInt(idx); });
     await pause(1800);
     log('after buy, connected=', client.state);
+  }
+  // 2b) optional level-up 520 (DataReference(16,idx) + bool flag=false)
+  if (levelUp) {
+    endTurn(520, (s) => { s.writeVInt(16); s.writeVInt(idx); s.writeBoolean(false); });
+    await pause(1200);
+    log('after level-up, connected=', client.state);
   }
   // 3) select character 525 (DataRef + int8 0)
   endTurn(525, (s) => { s.writeVInt(16); s.writeVInt(idx); s.writeByte(0); });

@@ -1,4 +1,129 @@
 {
+  "520": {
+    "command": "level-up-brawler",
+    "innerId": 520,
+    "typeGetter": "0xed8c6c",
+    "encoder": "0xed8c74",
+    "inner": "LogicLevelUpCommand",
+    "layout": "DataReference(16,index)+bool inside EndClientTurn 14102 v9",
+    "source": "libg v70.877"
+  },
+  "525": {
+    "command": "equip-brawler",
+    "innerId": 525,
+    "typeGetter": "0xee2de8",
+    "encoder": "0xee2df0",
+    "inner": "LogicSelectCharacterCommand",
+    "layout": "DataReference(16,index)+int8 loadout inside EndClientTurn 14102 v9",
+    "source": "libg v70.877"
+  },
+  "560": {
+    "command": "buy-brawler",
+    "innerId": 560,
+    "typeGetter": "0xeda6e0",
+    "encoder": "0xeda680",
+    "inner": "LogicPurchaseBrawlerCommand",
+    "layout": "DataReference(16,index) inside EndClientTurn 14102 v9",
+    "source": "libg v70.877"
+  },
+  "10212": {
+    "encoder": "0xf3e1e8",
+    "decoder": "0xf3e21c",
+    "typeGetter": "0xf3e25c",
+    "version": 9
+  },
+  "10501": {
+    "encoder": "0xf47d10",
+    "decoder": "0xf47d44",
+    "typeGetter": "0xf460dc",
+    "version": 26
+  },
+  "10502": {
+    "encoder": "0xf463c4",
+    "decoder": "0xf463f8",
+    "typeGetter": "0xf46430"
+  },
+  "10503": {
+    "encoder": "0xf46ad0",
+    "decoder": "0xf46bbc",
+    "typeGetter": "0xf46d84",
+    "version": 1
+  },
+  "10504": {
+    "encoder": "0x667260",
+    "decoder": "0x667264",
+    "typeGetter": "0xf46dfc",
+    "version": 26
+  },
+  "10506": {
+    "encoder": "0xf47d10",
+    "decoder": "0xf47d44",
+    "typeGetter": "0xf48fe4",
+    "version": 26
+  },
+  "12541": {
+    "encoder": "0x1056fd8",
+    "decoder": "0x105703c",
+    "typeGetter": "0x10570a4",
+    "version": 9,
+    "layout": "pair (2 VInt) + VInt type + VInt -1 + VInt -1",
+    "source": "libg v70 70.877"
+  },
+  "12998": {
+    "version": 9,
+    "encode": "0xf69ee8",
+    "decode": "0xf69f10",
+    "getter": "0xf69f3c",
+    "factory": "0xf25580",
+    "layout": "DataReference class 14: VInt class + VInt index",
+    "source": "country popup send at 0xce80b4"
+  },
+  "14049": {
+    "encoder": "0x1056d10",
+    "decoder": "0x1056d40",
+    "typeGetter": "0x1056d94",
+    "version": 23,
+    "source": "libg v70 70.877"
+  },
+  "14102": {
+    "version": 9,
+    "encoder": "0x107276c",
+    "decoder": "0x107283c",
+    "typeGetter": "0x10730a0",
+    "versionGetter": "0x10730a8",
+    "source": "libg v70.877",
+    "layout": "bool(false), VInt tick, VInt count, [VInt commandId, 4xVInt base, body...], optional byte array"
+  },
+  "14104": {
+    "encoder": "0xf6c060",
+    "decoder": "0xf6c094",
+    "typeGetter": "0xf6c0d0",
+    "version": 9
+  },
+  "14105": {
+    "encoder": "0xf5401c",
+    "decoder": "0xf540b4",
+    "typeGetter": "0xf5420c",
+    "version": 9
+  },
+  "14106": {
+    "encoder": "0xf49224",
+    "decoder": "0xf49228",
+    "typeGetter": "0xf4922c",
+    "version": 7
+  },
+  "14107": {
+    "encoder": "0xf6c1f8",
+    "decoder": "0xf6c1fc",
+    "typeGetter": "0xf6c200",
+    "version": 9
+  },
+  "14301": {
+    "encoder": "0xf31a14",
+    "decoder": "0xf31a90",
+    "typeGetter": "0xf31b20",
+    "version": 9
+  },
   "14302": {
     "encoder": "0x1051768",
     "decoder": "0x10517c0",
@@ -23,6 +148,12 @@
     "decoder": "0xf3a488",
     "typeGetter": "0xf3a48c",
     "version": 11
+  },
+  "14305": {
+    "encoder": "0xf32220",
+    "decoder": "0xf32254",
+    "typeGetter": "0xf32290",
+    "version": 9
   },
   "14306": {
     "encoder": "0xf3152c",
@@ -54,10 +185,40 @@
     "typeGetter": "0xf31994",
     "version": 11
   },
+  "14315": {
+    "encoder": "0xf3a6ec",
+    "decoder": "0xf3a714",
+    "typeGetter": "0xf3a748",
+    "version": 11
+  },
   "14316": {
     "encoder": "0xf3165c",
     "decoder": "0xf316c0",
     "typeGetter": "0xf31734",
+    "version": 11
+  },
+  "14317": {
+    "encoder": "0xf34318",
+    "decoder": "0xf3434c",
+    "typeGetter": "0xf3438c",
+    "version": 9
+  },
+  "14321": {
+    "encoder": "0xf3ae74",
+    "decoder": "0xf3aea8",
+    "typeGetter": "0xf3aee4",
+    "version": 11
+  },
+  "14322": {
+    "encoder": "0xf34664",
+    "decoder": "0xf3468c",
+    "typeGetter": "0xf346b8",
+    "version": 11
+  },
+  "14330": {
+    "encoder": "0xf34764",
+    "decoder": "0xf34798",
+    "typeGetter": "0xf347d8",
     "version": 11
   },
   "14352": {
@@ -65,6 +226,13 @@
     "decoder": "0xf379e4",
     "typeGetter": "0xf37a1c",
     "version": 23
+  },
+  "14353": {
+    "encoder": "0x105883c",
+    "decoder": "0x1058840",
+    "typeGetter": "0x1058844",
+    "version": 23,
+    "source": "libg v70 70.877"
   },
   "14354": {
     "encoder": "0xf35de0",
@@ -76,6 +244,17 @@
     "encoder": "0xf395e8",
     "decoder": "0xf39610",
     "typeGetter": "0xf39640",
+    "version": 9
+  },
+  "14356": {
+    "version": 23,
+    "encode": "0xf39ee8",
+    "getter": "0xf39ef0"
+  },
+  "14358": {
+    "encoder": "0xf3972c",
+    "decoder": "0xf3976c",
+    "typeGetter": "0xf397b0",
     "version": 9
   },
   "14360": {
@@ -91,10 +270,14 @@
     "version": 23
   },
   "14362": {
-    "encoder": "0xf390e0",
-    "decoder": "0xf39120",
-    "typeGetter": "0xf39164",
-    "version": 23
+    "version": 23,
+    "encoder": "0x1059e90",
+    "decoder": "0x1059ee8",
+    "typeGetter": "0x1059f48",
+    "versionGetter": "0x1059f50",
+    "constructor": "0x1059f58",
+    "source": "libg v70.877 (70.877; old 69.252: 0xf390e0)",
+    "layout": "VInt event, VInt slot, VInt modifier, bool flag, VInt extra (constructor defaults 0,0,0,false,-1)"
   },
   "14363": {
     "encoder": "0xf39280",
@@ -142,79 +325,68 @@
     "typeGetter": "0xf3772c",
     "version": 9
   },
-  "10502": {
-    "encoder": "0xf463c4",
-    "decoder": "0xf463f8",
-    "typeGetter": "0xf46430"
+  "14373": {
+    "encoder": "0xf35a88",
+    "decoder": "0xf35abc",
+    "typeGetter": "0xf35af8",
+    "version": 23
   },
-  "10503": {
-    "encoder": "0xf46ad0",
-    "decoder": "0xf46bbc",
-    "typeGetter": "0xf46d84",
-    "version": 1
+  "14375": {
+    "version": 23,
+    "encoder": "0x105692c",
+    "decoder": "0x1056960",
+    "typeGetter": "0x1056998",
+    "versionGetter": "0x10569a0",
+    "source": "libg v70.877 (old 69.252: 0xf35ba8)",
+    "layout": "int32 slot + int32 numeric brawler id (writer 0x621ad4, big-endian 4 bytes)"
   },
-  "10504": {
-    "encoder": "0x667260",
-    "decoder": "0x667264",
-    "typeGetter": "0xf46dfc",
-    "version": 26
-  },
-  "10501": {
-    "encoder": "0xf47d10",
-    "decoder": "0xf47d44",
-    "typeGetter": "0xf460dc",
-    "version": 26
-  },
-  "14104": {
-    "encoder": "0xf6c060",
-    "decoder": "0xf6c094",
-    "typeGetter": "0xf6c0d0",
+  "14403": {
+    "encoder": "0xf825b4",
+    "decoder": "0xf82600",
+    "typeGetter": "0xf82654",
     "version": 9
   },
-  "14107": {
-    "encoder": "0xf6c1f8",
-    "decoder": "0xf6c1fc",
-    "typeGetter": "0xf6c200",
+  "14479": {
+    "encoder": "0xf36e0c",
+    "decoder": "0xf36e4c",
+    "typeGetter": "0xf36e94",
     "version": 9
   },
-  "24301": {
-    "encoder": "0xf2e900",
-    "decoder": "0xf2e934",
-    "typeGetter": "0xf2e980",
-    "version": 11
-  },
-  "24399": {
-    "encoder": "0xf3299c",
-    "decoder": "0xf32a34",
-    "typeGetter": "0xf32ad8",
-    "version": 11
-  },
-  "24124": {
-    "encoder": "0xf387f8",
-    "decoder": "0xf38820",
-    "typeGetter": "0xf38898",
+  "14600": {
+    "encoder": "0xf3df94",
+    "decoder": "0xf3dfbc",
+    "typeGetter": "0xf3dff0",
     "version": 9
   },
-  "24304": {
-    "encoder": "0xf32490",
-    "decoder": "0xf3251c",
-    "typeGetter": "0xf325f8",
-    "version": 11,
-    "command": "club-recommendations",
-    "fields": "VInt count (-1 = no list); club header + extra fields (0xf2f82c)",
-    "callsite": "0xc58c88..0xc58cc8"
+  "14700": {
+    "encoder": "0xf448d0",
+    "decoder": "0xf44904",
+    "typeGetter": "0xf44940",
+    "version": 33
   },
-  "24308": {
-    "encoder": "0xf30584",
-    "decoder": "0xf305b8",
-    "typeGetter": "0xf30614",
-    "version": 11
+  "14701": {
+    "encoder": "0xf44a2c",
+    "decoder": "0xf44a60",
+    "typeGetter": "0xf44a98",
+    "version": 33
   },
-  "24309": {
-    "encoder": "0xf306dc",
-    "decoder": "0xf30710",
-    "typeGetter": "0xf30748",
-    "version": 11
+  "14880": {
+    "encoder": "0xf38ea0",
+    "decoder": "0xf38ea4",
+    "typeGetter": "0xf38ea8",
+    "version": 9
+  },
+  "14881": {
+    "encoder": "0xf38f68",
+    "decoder": "0xf38f9c",
+    "typeGetter": "0xf38fd4",
+    "version": 9
+  },
+  "14882": {
+    "encoder": "0xf38d6c",
+    "decoder": "0xf38dac",
+    "typeGetter": "0xf38df8",
+    "version": 23
   },
   "20105": {
     "encoder": "0xf48694",
@@ -240,152 +412,11 @@
     "typeGetter": "0xf6c180",
     "version": 9
   },
-  "14330": {
-    "encoder": "0xf34764",
-    "decoder": "0xf34798",
-    "typeGetter": "0xf347d8",
-    "version": 11
-  },
-  "14317": {
-    "encoder": "0xf34318",
-    "decoder": "0xf3434c",
-    "typeGetter": "0xf3438c",
+  "24124": {
+    "encoder": "0xf387f8",
+    "decoder": "0xf38820",
+    "typeGetter": "0xf38898",
     "version": 9
-  },
-  "14373": {
-    "encoder": "0xf35a88",
-    "decoder": "0xf35abc",
-    "typeGetter": "0xf35af8",
-    "version": 23
-  },
-  "14105": {
-    "encoder": "0xf5401c",
-    "decoder": "0xf540b4",
-    "typeGetter": "0xf5420c",
-    "version": 9
-  },
-  "14880": {
-    "encoder": "0xf38ea0",
-    "decoder": "0xf38ea4",
-    "typeGetter": "0xf38ea8",
-    "version": 9
-  },
-  "14881": {
-    "encoder": "0xf38f68",
-    "decoder": "0xf38f9c",
-    "typeGetter": "0xf38fd4",
-    "version": 9
-  },
-  "14882": {
-    "encoder": "0xf38d6c",
-    "decoder": "0xf38dac",
-    "typeGetter": "0xf38df8",
-    "version": 23
-  },
-  "10506": {
-    "encoder": "0xf47d10",
-    "decoder": "0xf47d44",
-    "typeGetter": "0xf48fe4",
-    "version": 26
-  },
-  "14403": {
-    "encoder": "0xf825b4",
-    "decoder": "0xf82600",
-    "typeGetter": "0xf82654",
-    "version": 9
-  },
-  "24403": {
-    "encoder": "0xf82708",
-    "decoder": "0xf827dc",
-    "typeGetter": "0xf82a0c",
-    "version": 13
-  },
-  "24589": {
-    "encoder": "0xf36cb0",
-    "decoder": "0xf36ce4",
-    "typeGetter": "0xf36d2c",
-    "version": 9
-  },
-  "24582": {
-    "encoder": "0xf373b0",
-    "decoder": "0xf373e4",
-    "typeGetter": "0xf37444",
-    "version": 23
-  },
-  "24555": {
-    "encoder": "0xf31ee0",
-    "decoder": "0xf31f38",
-    "typeGetter": "0xf31f98",
-    "version": 11
-  },
-  "14301": {
-    "encoder": "0xf31a14",
-    "decoder": "0xf31a90",
-    "typeGetter": "0xf31b20",
-    "version": 9
-  },
-  "14305": {
-    "encoder": "0xf32220",
-    "decoder": "0xf32254",
-    "typeGetter": "0xf32290",
-    "version": 9
-  },
-  "14315": {
-    "encoder": "0xf3a6ec",
-    "decoder": "0xf3a714",
-    "typeGetter": "0xf3a748",
-    "version": 11
-  },
-  "14321": {
-    "encoder": "0xf3ae74",
-    "decoder": "0xf3aea8",
-    "typeGetter": "0xf3aee4",
-    "version": 11
-  },
-  "14322": {
-    "encoder": "0xf34664",
-    "decoder": "0xf3468c",
-    "typeGetter": "0xf346b8",
-    "version": 11
-  },
-  "14358": {
-    "encoder": "0xf3972c",
-    "decoder": "0xf3976c",
-    "typeGetter": "0xf397b0",
-    "version": 9
-  },
-  "14106": {
-    "encoder": "0xf49224",
-    "decoder": "0xf49228",
-    "typeGetter": "0xf4922c",
-    "version": 7
-  },
-  "14479": {
-    "encoder": "0xf36e0c",
-    "decoder": "0xf36e4c",
-    "typeGetter": "0xf36e94",
-    "version": 9
-  },
-  "10212": {
-    "encoder": "0xf3e1e8",
-    "decoder": "0xf3e21c",
-    "typeGetter": "0xf3e25c",
-    "version": 9
-  },
-  "14600": {
-    "encoder": "0xf3df94",
-    "decoder": "0xf3dfbc",
-    "typeGetter": "0xf3dff0",
-    "version": 9
-  },
-  "12998": {
-    "version": 9,
-    "encode": "0xf69ee8",
-    "decode": "0xf69f10",
-    "getter": "0xf69f3c",
-    "factory": "0xf25580",
-    "layout": "DataReference class 14: VInt class + VInt index",
-    "source": "country popup send at 0xce80b4"
   },
   "24178": {
     "version": 9,
@@ -396,22 +427,62 @@
     "layout": "VInt code + DataReference class 14",
     "source": "live reply to 12998, payload 00 0e bd 01 for 14:125"
   },
-  "14356": {
-    "version": 23,
-    "encode": "0xf39ee8",
-    "getter": "0xf39ef0"
+  "24301": {
+    "encoder": "0xf2e900",
+    "decoder": "0xf2e934",
+    "typeGetter": "0xf2e980",
+    "version": 11
   },
-  "14700": {
-    "encoder": "0xf448d0",
-    "decoder": "0xf44904",
-    "typeGetter": "0xf44940",
-    "version": 33
+  "24304": {
+    "encoder": "0xf32490",
+    "decoder": "0xf3251c",
+    "typeGetter": "0xf325f8",
+    "version": 11,
+    "command": "club-recommendations",
+    "fields": "VInt count (-1 = no list); club header + extra fields (0xf2f82c)",
+    "callsite": "0xc58c88..0xc58cc8"
   },
-  "14701": {
-    "encoder": "0xf44a2c",
-    "decoder": "0xf44a60",
-    "typeGetter": "0xf44a98",
-    "version": 33
+  "24308": {
+    "encoder": "0xf30584",
+    "decoder": "0xf305b8",
+    "typeGetter": "0xf30614",
+    "version": 11
+  },
+  "24309": {
+    "encoder": "0xf306dc",
+    "decoder": "0xf30710",
+    "typeGetter": "0xf30748",
+    "version": 11
+  },
+  "24399": {
+    "encoder": "0xf3299c",
+    "decoder": "0xf32a34",
+    "typeGetter": "0xf32ad8",
+    "version": 11
+  },
+  "24403": {
+    "encoder": "0xf82708",
+    "decoder": "0xf827dc",
+    "typeGetter": "0xf82a0c",
+    "version": 13
+  },
+  "24555": {
+    "encoder": "0xf31ee0",
+    "decoder": "0xf31f38",
+    "typeGetter": "0xf31f98",
+    "version": 11
+  },
+  "24582": {
+    "encoder": "0xf373b0",
+    "decoder": "0xf373e4",
+    "typeGetter": "0xf37444",
+    "version": 23
+  },
+  "24589": {
+    "encoder": "0xf36cb0",
+    "decoder": "0xf36ce4",
+    "typeGetter": "0xf36d2c",
+    "version": 9
   },
   "24700": {
     "encoder": "0xf443ac",
@@ -424,35 +495,5 @@
     "decoder": "0xf446d4",
     "typeGetter": "0xf4476c",
     "version": 33
-  },
-  "14375": {
-    "encoder": "0xf35ba8",
-    "decoder": "0xf35bdc",
-    "typeGetter": "0xf35c14",
-    "version": 23,
-    "layout": "int32 slot + int32 numeric brawler id (writer 0x5b7334)",
-    "callsite": "0x9c3864 (brawler pick callback 0x9cce98)"
-  },
-  "14049": {
-    "encoder": "0x1056d10",
-    "decoder": "0x1056d40",
-    "typeGetter": "0x1056d94",
-    "version": 23,
-    "source": "libg v70 70.877"
-  },
-  "12541": {
-    "encoder": "0x1056fd8",
-    "decoder": "0x105703c",
-    "typeGetter": "0x10570a4",
-    "version": 9,
-    "layout": "pair (2 VInt) + VInt type + VInt -1 + VInt -1",
-    "source": "libg v70 70.877"
-  },
-  "14353": {
-    "encoder": "0x105883c",
-    "decoder": "0x1058840",
-    "typeGetter": "0x1058844",
-    "version": 23,
-    "source": "libg v70 70.877"
   }
 }

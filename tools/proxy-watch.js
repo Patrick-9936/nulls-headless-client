@@ -20,7 +20,7 @@ function owned() {
   const n = Number(fs.readFileSync(PID));
   try {
     process.kill(n, 0);
-    if (!fs.readFileSync('/proc/' + n + '/cmdline').includes(Buffer.from(__filename))) return null;
+    if (!require("../utils/ProcessMatch").scriptMatches(n, __filename)) return null;
     return n;
   } catch {
     return null;

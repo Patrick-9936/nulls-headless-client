@@ -36,6 +36,16 @@ if (!account) {
   console.error('usage: duo-bot.js --account FILE --proxy URL [--code X] [--brawler 16:N] [--slot N]');
   process.exit(2);
 }
+if (brawler) {
+  // Validate once at startup: an invalid value used to throw inside the setInterval
+  // callback as an unhandled rejection, killing the bot (and looping duo-race).
+  try {
+    Protocol.brawlerIndex(brawler);
+  } catch (error) {
+    console.error(`duo-bot: --brawler ${JSON.stringify(String(brawler))}: ${error.message}`);
+    process.exit(2);
+  }
+}
 
 const log = (...a) => console.log(`[${name}]`, ...a);
 globalThis.Debugger = {
@@ -357,41 +367,45 @@ async function main() {
   let lastBrawlerTry = 0;
   let lastHeartbeat = Date.now();
   setInterval(async () => {
-    if (client.state !== 'online') return;
-    if (Date.now() - lastHeartbeat > 5000) {
-      lastHeartbeat = Date.now();
-      sendStatus();
-    }
-    if (!client.team || String(client.team.code).toUpperCase() !== String(code).toUpperCase()) {
-      await ensureRoom();
-      return;
-    }
-    const me = own(client);
-    if (me && me.status !== 3) sendStatus();
-    const fighters = (client.team.members || []).map((m) => m.brawler?.index).filter((n) => n !== undefined);
-    const targetIdx = brawler ? targetBrawlerIndex() : null;
-    const myIdx = me?.brawler?.index;
-    if (targetIdx !== null && myIdx !== targetIdx) {
-      if (Date.now() - lastBrawlerTry > 5000) {
-        lastBrawlerTry = Date.now();
+    try {
+      if (client.state !== 'online') return;
+      if (Date.now() - lastHeartbeat > 5000) {
+        lastHeartbeat = Date.now();
+        sendStatus();
+      }
+      if (!client.team || String(client.team.code).toUpperCase() !== String(code).toUpperCase()) {
+        await ensureRoom();
+        return;
+      }
+      const me = own(client);
+      if (me && me.status !== 3) sendStatus();
+      const fighters = (client.team.members || []).map((m) => m.brawler?.index).filter((n) => n !== undefined);
+      const targetIdx = brawler ? targetBrawlerIndex() : null;
+      const myIdx = me?.brawler?.index;
+      if (targetIdx !== null && myIdx !== targetIdx) {
+        if (Date.now() - lastBrawlerTry > 5000) {
+          lastBrawlerTry = Date.now();
+          await ensureBrawler();
+        }
+        return;
+      }
+      const distinct = new Set(fighters).size === fighters.length;
+      if (!distinct) {
+        if (!dupeWarned) {
+          dupeWarned = true;
+          log('ready paused: duplicate brawlers', fighters.join(','));
+        }
+        return;
+      }
+      if (!me || !me.ready || Date.now() - lastReady > 15000) {
+        sendReady();
+        lastReady = Date.now();
+      }
+      if (brawler && (!me || !me.brawler || String(me.brawler.index) !== String(Protocol.brawlerIndex(brawler)))) {
         await ensureBrawler();
       }
-      return;
-    }
-    const distinct = new Set(fighters).size === fighters.length;
-    if (!distinct) {
-      if (!dupeWarned) {
-        dupeWarned = true;
-        log('ready paused: duplicate brawlers', fighters.join(','));
-      }
-      return;
-    }
-    if (!me || !me.ready || Date.now() - lastReady > 15000) {
-      sendReady();
-      lastReady = Date.now();
-    }
-    if (brawler && (!me || !me.brawler || String(me.brawler.index) !== String(Protocol.brawlerIndex(brawler)))) {
-      await ensureBrawler();
+    } catch (error) {
+      log('tick error:', error?.message || error);
     }
   }, readyMs);
 }

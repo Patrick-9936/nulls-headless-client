@@ -193,6 +193,17 @@ const commands = {
       ['event', 'tui.field.event', 'number', undefined, true],
       ['slot', 'tui.field.slot', 'number', 0, true],
       ['modifier', 'tui.field.extra', 'number', 0, true],
+      [
+        'flag',
+        'tui.field.state',
+        'choice',
+        [
+          { label: 'tui.bot.enable', value: true },
+          { label: 'tui.bot.disable', value: false },
+        ],
+        false,
+      ],
+      ['extra', 'tui.field.extra', 'number', -1, false],
     ],
   ],
   'team-status': ['tui.action.team-status', [['status', 'tui.field.numericStatus', 'number', 0, true]]],
@@ -225,8 +236,22 @@ const commands = {
       ['extra', 'tui.field.extra', 'number', 0, true],
     ],
   ],
-  'team-brawler': ['tui.action.team-brawler', []],
-  'equip-brawler': ['tui.action.team-brawler', [['brawler', 'tui.field.brawler', 'text', '16:0', true], ['code', 'tui.field.code', 'text', undefined, true]]],
+  'team-brawler': [
+    'tui.action.team-brawler',
+    [
+      ['brawler', 'tui.field.brawler', 'text', '16:0', true],
+      ['slot', 'tui.field.slot', 'number', 0, true],
+    ],
+  ],
+  'equip-brawler': [
+    'tui.action.team-brawler',
+    [
+      ['brawler', 'tui.field.brawler', 'text', '16:0', true],
+      ['code', 'tui.field.code', 'text', undefined, true],
+    ],
+  ],
+  'buy-brawler': ['tui.action.buy-brawler', [['brawler', 'tui.field.brawler', 'text', '16:0', true]]],
+  'level-up-brawler': ['tui.action.level-up-brawler', [['brawler', 'tui.field.brawler', 'text', '16:0', true]]],
   top: [
     'tui.action.top',
     [
@@ -321,6 +346,9 @@ const groups = [
       'team-event',
       'team-bot',
       'team-brawler',
+      'equip-brawler',
+      'buy-brawler',
+      'level-up-brawler',
       'ready',
       'unready',
       'matchmake',

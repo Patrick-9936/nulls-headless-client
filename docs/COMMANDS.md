@@ -87,13 +87,15 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 | team-info | последнее состояние этой онлайн-сессии, участники/бойцы/карта/код |
 | chat | `--text 'Привет'` в лобби |
 | team-kick | `--tag '#TAG'`; проверяет отсутствие участника |
-| team-map | `--map 'ИмяИзКаталога'` или `--location 15:N` |
+| team-map | `--map 'ИмяИзКаталога'` (или `--location 15:N`); при неизвестной карте/режиме печатает похожие имена и список `node Program.js modes` |
 | team-mode | `--mode BrawlBall`; выбирает карту этого режима из каталога |
 | team-location | `--location 15:N [--modifiers 1,2]` |
 | modes | `--mode BrawlBall`; каталог 468 карт из APK, доступность зависит от сервера |
 | ready / unready | состояние готовности своего участника |
 | matchmake | обычный подбор: `stage: queued` после 20405, `loading` после пакетов загрузки |
-| equip-brawler | `--brawler 16:5` (или имя/`16000005`) `[--code X...]` — выбор бойца: выходит из комнаты, шлёт `LogicSelectCharacterCommand` 525 (14102 v9), возвращается по коду и проверяет `brawler` в 24124 |
+| equip-brawler | `--brawler 16:5` (или имя/`16000005`) `[--code X...] [--loadout 0]` — выбор бойца: выходит из комнаты (`14353` v23), шлёт `LogicSelectCharacterCommand` 525 (14102 v9: DataReference(16,index)+int8 loadout), возвращается по коду и проверяет `brawler` в 24124 |
+| buy-brawler | `--brawler 16:5` (имя/`16000005`) `[--timeout 2500]` — покупка: `LogicPurchaseBrawlerCommand` 560 в 14102 v9 (DataReference(16,index)); `24129` — отказ с кодом, подтверждение — обновление состояния 24101/24124/24125; формат из libg v70.877, живая покупка не проверялась |
+| level-up-brawler | `--brawler 16:5` `[--flag true] [--timeout 2500]` — прокачка: `LogicLevelUpCommand` 520 в 14102 v9 (DataReference(16,index)+bool); живьём не проверялась |
 | team-brawler | `--experimental --brawler Gunslinger` (имя из `data/brawlers.json`, `16000005` или `16:5`) `[--slot 0]`; 14375, подтверждение по TeamData |
 | cancel-matchmake | отменить активный подбор; подтверждение 20406 |
 
@@ -155,7 +157,7 @@ blindMoves}`, `udp`. Контроллер привязывается тольк�
 
 ## Заявки, события, статусы и боты
 
-Рабочие команды: `team-request --code X... --tag "#ВЛАДЕЛЕЦ"`, `team-cancel-request`, `team-request-answer --tag "#ИГРОК" --accept=true|false`, `team-cancel-invite --tag "#ИГРОК"`, `team-event --event ID --slot N --modifier 0`, `team-status --status N`, `team-bot --slot N --disabled=true|false`. Подробные условия и сценарии: [REQUESTS.md](REQUESTS.md).
+Рабочие команды: `team-request --code X... --tag "#ВЛАДЕЛЕЦ"`, `team-cancel-request`, `team-request-answer --tag "#ИГРОК" --accept=true|false`, `team-cancel-invite --tag "#ИГРОК"`, `team-event --event ID --slot N --modifier 0 [--flag true] [--extra -1]` (14362 v23, 5 полей), `team-status --status N`, `team-bot --slot N --disabled=true|false`. Подробные условия и сценарии: [REQUESTS.md](REQUESTS.md).
 
 `invitations` показывает полученные приглашения текущей сессии.
 

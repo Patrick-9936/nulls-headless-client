@@ -67,16 +67,23 @@ class Messaging {
   logChallenge(entry) {
     try {
       const dir = path.join(this.root, '.runtime');
-      fs.mkdirSync(dir, { recursive: true });
-      fs.appendFileSync(
-        path.join(dir, 'challenge-log.jsonl'),
-        JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n',
-      );
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const file = path.join(dir, 'challenge-log.jsonl');
+      // Bounded log (5 MiB, one .previous rotation) with owner-only permissions:
+      // challenge payloads/code are server data and should not be world-readable or grow forever.
+      try {
+        if (fs.statSync(file).size > 5 * 1024 * 1024) fs.renameSync(file, file + '.previous');
+      } catch {}
+      const line =
+        JSON.stringify({ at: new Date().toISOString(), ...entry }, (key, value) =>
+          typeof value === 'string' && value.length > 8000 ? value.slice(0, 8000) + '…' : value,
+        ) + '\n';
+      fs.appendFileSync(file, line, { mode: 0o600 });
     } catch {}
   }
   normalizeChallengeTask(task) {
     if (!task || typeof task !== 'object' || Array.isArray(task)) return null;
-    const delay = Number.isInteger(task.delay) ? Math.max(0, task.delay) : 0;
+    const delay = Number.isInteger(task.delay) ? Math.min(60000, Math.max(0, task.delay)) : 0;
     const scope = Number.isInteger(task.scope) ? task.scope : 0;
     if (task.action === 'scheduleTasks' && Array.isArray(task.tasks) && task.tasks.length)
       return { action: 'scheduleTasks', delay, scope, tasks: task.tasks };
@@ -214,6 +221,7 @@ class Messaging {
       buckets.set(time, list);
     }
     let wait = Promise.resolve();
+    const delayed = [];
     for (const [time, tasks] of buckets) {
       const run = () => {
         let chain = Promise.resolve();
@@ -221,13 +229,21 @@ class Messaging {
         return chain;
       };
       if (time > 0) {
-        const timer = setTimeout(run, time);
-        timer.unref?.();
+        // Delayed tasks (delay in seconds) are part of the challenge and must keep the
+        // on20108 promise pending until their 10321 reply is sent; otherwise Client
+        // treats the challenge as done and fires the request too early (or exits).
+        delayed.push(
+          new Promise((resolve) => {
+            setTimeout(() => {
+              run().then(resolve, resolve);
+            }, time);
+          }),
+        );
       } else {
         wait = wait.then(run);
       }
     }
-    return wait;
+    return Promise.all([wait, ...delayed]).then(() => {});
   }
   sendAttributionEvent10321(str) {
     const text = String(str);
@@ -400,7 +416,14 @@ class Messaging {
       }
     }
     if (type === 20108) {
-      if (payload.length) this.on20108(payload);
+      if (payload.length) {
+        // on20108 is async (worker + delayed tasks); swallow rejections so a bad
+        // challenge cannot become an unhandledRejection that kills the process.
+        try {
+          const pending = this.on20108(payload);
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+        } catch {}
+      }
       return;
     }
     if (type === 49001) return;

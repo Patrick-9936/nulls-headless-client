@@ -299,6 +299,21 @@
       "experimental": true
     },
     {
+      "command": "level-up-brawler",
+      "status": "tested-unconfirmed",
+      "experimental": false
+    },
+    {
+      "command": "buy-brawler",
+      "status": "tested-unconfirmed",
+      "experimental": false
+    },
+    {
+      "command": "equip-brawler",
+      "status": "live-verified",
+      "experimental": false
+    },
+    {
       "command": "invitations",
       "status": "live-verified",
       "experimental": false
@@ -360,9 +375,14 @@
     "account-region": "24178 code 0 + matching 14:N; Home country verified after reconnect (LoginOk.countryCode is IP-based)",
     "set-region": "Alias of account-region: --region/--country + optional --lang; persists country/region/lang and verifies Home",
     "account-lang": "Persists account.lang/locale/preferredLanguage, reconnects with new Login locale unless --no-verify; alias set-lang",
-    "team-event": "Current server event IDs required; no complete Home event catalogue",
+    "team-event": "14362 v23 v70.877 layout: VInt event, VInt slot, VInt modifier, bool flag, VInt extra (default -1); current server event IDs required, no complete Home event catalogue",
     "team-bot": "Friendly lobby only",
     "team-status": "Numeric member status in 24124; labels not inferred",
-    "club-recommendations": "14303 → 24304; server order retained, empty list valid, malformed response rejected"
+    "club-recommendations": "14303 → 24304; server order retained, empty list valid, malformed response rejected",
+    "equip-brawler": "14353 v23 leave-room -> 525 (14102 v9, DataReference(16,index)+int8 loadout) -> join-room --code; confirmed by TeamData 24124",
+    "buy-brawler": "14102 v9 (bool, tick, count=1, 560, 4xVInt 0, DataReference(16,index), optional byte array null); confirmed only by a state update (24101/24124/24125) within --timeout, 24129 is an error; live purchase not verified",
+    "level-up-brawler": "14102 v9 with inner 520 DataReference(16,index)+bool; confirmation rules same as buy-brawler; live level-up not verified",
+    "team-mode": "Catalog card of the mode from data/maps.json -> team-location 14363 (DataReference class 15)",
+    "team-map": "Catalog card by name or --location 15:N -> team-location 14363"
   }
 }

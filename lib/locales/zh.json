@@ -247,6 +247,8 @@
   "tui.action.practice": "训练",
   "tui.action.player-status": "玩家状态",
   "tui.action.team-brawler": "选择英雄（不可用）",
+  "tui.action.buy-brawler": "购买英雄（560）",
+  "tui.action.level-up-brawler": "升级英雄（520）",
   "tui.action.top": "玩家排行榜",
   "cli.help.watch": "实时舰队面板：node Program.js watch --interval 1000 --once",
   "cli.json.unconfirmed": "服务器未确认该操作（confirmed: false）",

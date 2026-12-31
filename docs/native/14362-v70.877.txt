@@ -1,0 +1,12 @@
+14362 TeamSetEventMessage v23 — libg.so v70.877 (data/libg.so, RVA)
+
+0x1059e90 encode:  VInt [+0x90] event; VInt [+0x94] slot; VInt [+0x98] modifier;
+                   bool [+0x9c] (readBool 0x621874); VInt [+0xa0] extra
+0x1059ee8 decode:  readInt 0x622764 -> +0x90, +0x94, +0x98; readBool 0x62195c -> +0x9c; readInt -> +0xa0
+0x1059f48 type getter:    mov w0,#0x381a (14362); ret
+0x1059f50 version getter: mov w0,#0x17 (23); ret
+0x1059f58 constructor:    +0x90=0, +0x94=0, +0x98=0, +0x9c=false, +0xa0=-1
+
+Старый docs/native/14362-encode.txt (0xf390e0) — из 69.252 и содержит только 3 VInt;
+для 70.877 он устарел. Проверка: node -e "require('./lib/Protocol').encode('team-event',{event:1,slot:12,modifier:0}).payload.toString('hex')"
+-> 010c00007f

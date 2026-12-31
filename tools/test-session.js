@@ -10,10 +10,10 @@ const PID = path.join(DIR, 'pid'),
   STATUS = path.join(DIR, 'status.json');
 function owned() {
   try {
-    const pid = Number(fs.readFileSync(PID, 'utf8'));
+    const pid = Number(fs.readFileSync(PID, "utf8"));
     if (!Number.isInteger(pid) || pid < 1) return null;
     process.kill(pid, 0);
-    return fs.readFileSync(`/proc/${pid}/cmdline`).includes(Buffer.from(__filename)) ? pid : null;
+    return require("../utils/ProcessMatch").scriptMatches(pid, __filename) ? pid : null;
   } catch {
     return null;
   }

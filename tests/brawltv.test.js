@@ -15,9 +15,10 @@ function connectionPayload({ port, host = '127.0.0.1', session, key = null }) {
   s.writeOptionalByteArray(key);
   return s.getBytes();
 }
-function visionPayload({ tick = 10, ack = -1, data = Buffer.from([1, 2, 3]) }) {
+// Wrapper layout (docs/BATTLE-LIVE.md): tick, baseFrame, handledInputs, ?, viewers, hash.
+function visionPayload({ tick = 10, baseFrame = -1, ack = 0, data = Buffer.from([1, 2, 3]) }) {
   const s = new S();
-  [tick, ack, 0, 0, 1, 0].forEach((v) => s.writeVInt(v));
+  [tick, baseFrame, ack, 0, 1, 0].forEach((v) => s.writeVInt(v));
   s.writeBoolean(true);
   s.writeBoolean(false);
   s.writeBoolean(false);
@@ -71,9 +72,10 @@ test('24112 parses plaintext nullable key and 80-byte encrypted key, rejects oth
 
 test('24109 wrapper decodes tick, ack, flags and byte array with strict layout', () => {
   const data = Buffer.from('0001da', 'hex');
-  const v = Udp.vision(visionPayload({ tick: 567, ack: -1, data }));
+  const v = Udp.vision(visionPayload({ tick: 567, baseFrame: -1, ack: 0, data }));
   assert.equal(v.tick, 567);
-  assert.equal(v.inputAck, -1);
+  assert.equal(v.baseFrame, -1);
+  assert.equal(v.inputAck, 0);
   assert.deepEqual(v.data, data);
   assert.equal(v.fields[0], 567);
   assert.throws(() => Udp.vision(Buffer.from([1, 2, 3])));

@@ -247,6 +247,8 @@
   "tui.action.practice": "тренировка",
   "tui.action.player-status": "статус игрока",
   "tui.action.team-brawler": "выбор бойца (недоступен)",
+  "tui.action.buy-brawler": "купить бойца (560)",
+  "tui.action.level-up-brawler": "прокачать бойца (520)",
   "tui.action.top": "рейтинг игроков",
   "cli.help.watch": "Живой дашборд флота: node Program.js watch --interval 1000 --once",
   "cli.json.unconfirmed": "Действие не подтверждено сервером (confirmed: false)",

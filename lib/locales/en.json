@@ -247,6 +247,8 @@
   "tui.action.practice": "practice",
   "tui.action.player-status": "player status",
   "tui.action.team-brawler": "brawler selection (unavailable)",
+  "tui.action.buy-brawler": "buy brawler (560)",
+  "tui.action.level-up-brawler": "level up brawler (520)",
   "tui.action.top": "player leaderboard",
   "cli.help.watch": "Live fleet dashboard: node Program.js watch --interval 1000 --once",
   "cli.json.unconfirmed": "Server did not confirm the action (confirmed: false)",

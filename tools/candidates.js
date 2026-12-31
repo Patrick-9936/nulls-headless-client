@@ -8,11 +8,11 @@ const ROOT = path.resolve(__dirname, '..'),
   DIR = path.join(ROOT, '.runtime/candidates'),
   PID = path.join(DIR, 'pid');
 function owned() {
-  const pid = Number(fs.existsSync(PID) ? fs.readFileSync(PID, 'utf8') : 0);
+  const pid = Number(fs.existsSync(PID) ? fs.readFileSync(PID, "utf8") : 0);
   try {
     if (!Number.isInteger(pid) || pid < 1) return null;
     process.kill(pid, 0);
-    return fs.readFileSync(`/proc/${pid}/cmdline`).includes(Buffer.from(__filename)) ? pid : null;
+    return require("../utils/ProcessMatch").scriptMatches(pid, __filename) ? pid : null;
   } catch {
     return null;
   }

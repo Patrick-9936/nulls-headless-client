@@ -247,6 +247,8 @@
   "tui.action.practice": "antrenman",
   "tui.action.player-status": "oyuncu durumu",
   "tui.action.team-brawler": "brawler seçimi (kullanılamaz)",
+  "tui.action.buy-brawler": "brawler satın al (560)",
+  "tui.action.level-up-brawler": "brawler seviye yükselt (520)",
   "tui.action.top": "oyuncu sıralaması",
   "cli.help.watch": "Canlı filo paneli: node Program.js watch --interval 1000 --once",
   "cli.json.unconfirmed": "Sunucu işlemi doğrulamadı (confirmed: false)",

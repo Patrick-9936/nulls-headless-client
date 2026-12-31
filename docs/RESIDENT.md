@@ -94,10 +94,12 @@ node Program.js resident --account accounts/bot-1.json --dry-run --json
 
 - `lib/CandidateLoop.js` `currentEvent(home)` — ограниченный скан HomeData (24101/24180)
   ищет запись `slot=12` с `start <= 0 < end`; `version 23` пакета 14362.
+  В HomeData `start <= 0` означает уже идущее событие (`end > 0` — сколько секунд осталось);
+  `currentEvent` требует ровно одно совпадение и отклоняет неоднозначный/будущий/истёкший Home.
 - `lib/CandidateRunner.js` — автоматический цикл: `create-room type 0` → `team-event`
   (найденный слот 12, `modifier 0`) → `matchmake` → ждёт `BattleEndMessage` (23456)
   → переподключение и повтор. В `docs/CODESPACES.md` слот 12 назван «Кандидаты дня».
-- Payload 14362: `VInt event`, `VInt slot`, `VInt modifier` (`docs/native/14362-encode.txt`).
+- Payload 14362 v23 (v70.877): `VInt event`, `VInt slot`, `VInt modifier`, `bool flag`, `VInt extra` (по умолчанию `false`, `-1`; `docs/native/14362-v70.877.txt`). Старый `docs/native/14362-encode.txt` — 69.252, там было 3 поля.
   Ответ 24124 `TeamData`: `fields[0]=event`, `fields[1]=eventSlot`, `location` — ссылка 15:N.
 
 Чего в headless-клиенте **нет**:
