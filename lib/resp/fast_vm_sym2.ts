@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 const { loadAsset, loadDynamicAsset } = require('./asset.js');
@@ -121,7 +120,7 @@ function makeClosure(fid, parent) {
   return fn;
 }
 
-function makeFrame(def, closure, argv, thisVal, newTarget) {
+function makeFrame(def, closure, argv = [], thisVal = undefined, newTarget = undefined) {
   const args = [];
   for (let i = 0; i < def.arg_count; i++) args.push({ v: i < argv.length ? argv[i] : undefined });
   const locals = [];
@@ -138,7 +137,7 @@ function runFunction(meta, argv, thisVal, newTarget) {
 
 const callStack = [];
 
-function runFrame(fr, opts) {
+function runFrame(fr, opts: Record<string, any> = {}) {
   const def = fr.def;
   const bc = def.buf;
   const st = fr.st;
@@ -413,7 +412,7 @@ function runFrame(fr, opts) {
           const val = pop(); const obj = st[st.length - 1];
           const kind = flags & 3;
           const enumerable = (flags & 4) !== 0;
-          const desc = { configurable: true, enumerable };
+          const desc: PropertyDescriptor = { configurable: true, enumerable };
           if (kind === 0) { desc.value = val; desc.writable = true; }
           else if (kind === 1) desc.get = val;
           else desc.set = val;
@@ -839,7 +838,7 @@ const RT = {
 if (options.useAot) {
   if (options.aotSource) {
     globalThis.__AOT_RT = RT;
-    const aot = _evalCode(options.aotSource);
+    const aot: any = _evalCode(options.aotSource);
     AOTFNS = aot && aot.fns ? aot : null;
     if (!AOTFNS) throw new Error('compiled code has no function table');
   }

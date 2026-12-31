@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 const fs = require('node:fs'),
@@ -335,6 +334,9 @@ const groups = [
   ['tui.group.utilities', []],
 ];
 class App {
+  languageInfo: any;
+  logs: any;
+  uiLanguage: any;
   Client: any;
   abort: any;
   active: any;
@@ -429,7 +431,7 @@ class App {
         help = false;
       const wasRaw = !!process.stdin.isRaw,
         render = () => this.draw(title, items, index, { typed, notice, help }),
-        done = (v, e) => {
+        done = (v, e = undefined) => {
           process.stdin.removeListener('keypress', key);
           process.stdout.removeListener('resize', render);
           if (process.stdin.isTTY) process.stdin.setRawMode(wasRaw);
@@ -628,7 +630,7 @@ class App {
       client.tuiFrames = (client.tuiFrames || 0) + 1;
     });
   }
-  async connectAccount(file, name) {
+  async connectAccount(file, name = undefined) {
     file = path.resolve(this.root, file);
     const saved = Store.read(file, {});
     if (saved.passToken && !saved.hi && !saved.lo) throw Error(t('tui.error.accountNoId'));
@@ -913,7 +915,7 @@ class App {
           await this.utilities();
           continue;
         }
-        const [title, ids] = groups[selected];
+        const [title, ids] = groups[selected] as [string, any[]];
         for (;;) {
           const id = await this.choose(
             t(title),

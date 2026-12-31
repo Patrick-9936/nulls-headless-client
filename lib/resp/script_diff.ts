@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 
@@ -134,7 +133,7 @@ function diffScripts(oldData, newData, options: Record<string, any> = {}) {
   }
   const respChanged = respChanges.length > 0;
 
-  const diff = {
+  const diff: Record<string, any> = {
     atoms: {
       countOld: oldAtoms.length,
       countNew: newAtoms.length,

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Nulls Connect (connect.nulls.gg) HTTP client.
@@ -138,7 +137,7 @@ function assertPlayerId(playerId) {
 }
 
 function delay(ms, signal) {
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason || new Error('aborted'));
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
@@ -242,7 +241,7 @@ async function readBody(response, endpoint) {
 
 async function attempt(endpoint, params, { base, method, token, body, timeoutMs, signal }) {
   const url = buildUrl(base, endpoint, params);
-  const headers = { accept: 'application/json', 'user-agent': USER_AGENT };
+  const headers: Record<string, string> = { accept: 'application/json', 'user-agent': USER_AGENT };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   let response;
@@ -351,7 +350,7 @@ function status(options: Record<string, any> = {}) {
 async function requestPin(email, options: Record<string, any> = {}) {
   const address = assertEmail(email);
   const { locale = 'ru', game = GAME, canRegister = true } = options;
-  const params = { email: address, game, locale };
+  const params: Record<string, any> = { email: address, game, locale };
   if (canRegister) params.can_register = 'true';
   return call('/auth/login.v2', params, { timeoutMs: timeoutOf(options) });
 }
@@ -547,7 +546,7 @@ async function updateProfile(playerToken, handle, options: Record<string, any> =
   if (typeof handle !== 'string' || !handle.trim())
     throw new ConnectError('validation', 'Нужен новый handle', { details: { field: 'handle' } });
   const { imageRef = DEFAULT_IMAGE_REF, blockFriends = null } = options;
-  const params = { handle: handle.trim(), image_ref: imageRef };
+  const params: Record<string, any> = { handle: handle.trim(), image_ref: imageRef };
   if (blockFriends !== null) params.block_friends = String(blockFriends);
   return call('/update', params, {
     method: 'POST',

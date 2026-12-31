@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 
@@ -138,8 +137,7 @@ async function checkScript(options: Record<string, any> = {}) {
   let asset;
   try {
     asset = loadAsset();
-  } catch (error) {
-    const report = {
+  } catch (error) {    const report: Record<string, any> = {
       ok: false,
       status: 'error',
       changed: false,
@@ -153,7 +151,7 @@ async function checkScript(options: Record<string, any> = {}) {
     return attachInternal(report, { ok: false, error });
   }
 
-  const report = {
+  const report: Record<string, any> = {
     ok: true,
     status: 'ok',
     changed: false,

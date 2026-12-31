@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('fs');
 const path = require('path');
@@ -123,7 +122,7 @@ class Messaging {
     return next;
   }
   runChallengeCode(code) {
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       const started = Date.now();
       const size = Buffer.byteLength(String(code), 'utf8');
       if (size > CHALLENGE_MAX_CODE_BYTES) {
@@ -212,7 +211,7 @@ class Messaging {
     }
     const top = this.normalizeChallengeTask(obj);
     if (!top) return Promise.resolve();
-    const queue = [[top, 0]];
+    const queue: any[] = [[top, 0]];
     const buckets = new Map();
     let processed = 0;
     while (queue.length && processed < 300) {
