@@ -7,10 +7,13 @@
 // Real libg bytes are exposed to the sandbox only through bounded numeric readers, and
 // `NativeFunction` emulates simple ARM64 leaf functions (e.g. libg+0xbc050c:
 //   mov w0, #0x2774 ; ret -> 10100) by decoding libg.so instructions from those bytes.
+const fs = require('node:fs');
+const zlib = require('node:zlib');
 const vm = require('node:vm');
 const { parentPort, workerData } = require('node:worker_threads');
 
 const EXEC_TIMEOUT_MS = 1000;
+const LIBG_SIZE = 0x1570000;
 const code = String(workerData && workerData.code != null ? workerData.code : '');
 
 const BOOTSTRAP = `
@@ -149,6 +152,14 @@ const BOOTSTRAP = `
           const abs = addr + Number(off || 0);
           const n = Math.max(0, Math.min(Number(len) || 0, 4096));
           const arr = new Array(n);
+          if (mod === 'libg.so' || (mod === null && abs >= LIBG_BASE && abs < LIBG_BASE + LIBG_SIZE)) {
+            const rel = abs - LIBG_BASE;
+            if (rel >= 0 && rel < LIBG_SIZE) {
+              const b = readBytes(rel, n);
+              for (let i = 0; i < n; i++) arr[i] = b[i] & 0xff;
+              return arr;
+            }
+          }
           for (let i = 0; i < n; i++) arr[i] = readIntAt(abs + i, 1, false);
           return arr;
         },
@@ -435,37 +446,136 @@ const BOOTSTRAP = `
   })();
 `;
 
-function makeLibgReader() {
+// libg.so PT_LOAD segments are not all identity-mapped above the first segment, and the
+// image has a runtime-initialized .bss whose small-integer globals the server challenge
+// code reads via `libg.base.add(off).readU32()`. Load the ELF once, translate RVA through
+// PT_LOAD headers, and overlay deterministic BSS values captured from real v70.877 dumps.
+function buildLibgReader(libgPath, bssPath) {
+  // Do not read the whole 22 MB libg.so into the worker heap: keep an fd and read
+  // only the small ranges the challenge code actually probes (page cache is shared
+  // by the OS). The worker still answers reads at any RVA through PT_LOAD headers.
+  let fd = null;
+  let fileSize = 0;
   try {
-    const fs = require('node:fs');
-    const p = workerData && workerData.libgPath;
-    if (!p || !fs.existsSync(p)) return () => Buffer.alloc(8);
-    // Open/read/close per call: a persistent fd opened here was never closed and
-    // leaked one descriptor per 20108 executeCode challenge (EMFILE on long sessions).
-    return (off, size) => {
-      off = Number(off) || 0;
-      if (off < 0) off = 0;
-      const len = Math.max(0, Number(size) || 0);
-      if (!len) return Buffer.alloc(0);
-      let fd;
-      try {
-        fd = fs.openSync(p, 'r');
-        const tmp = Buffer.alloc(len);
-        const read = fs.readSync(fd, tmp, 0, len, off);
-        return read === len ? tmp : tmp.subarray(0, Math.max(0, read));
-      } catch {
-        return Buffer.alloc(len);
-      } finally {
-        if (fd !== undefined) {
-          try {
-            fs.closeSync(fd);
-          } catch {}
-        }
-      }
-    };
+    if (libgPath && fs.existsSync(libgPath)) {
+      fd = fs.openSync(libgPath, 'r');
+      fileSize = fs.fstatSync(fd).size;
+    }
   } catch {
-    return () => Buffer.alloc(8);
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+    fd = null;
+    fileSize = 0;
   }
+  const cache = new Map();
+  const CACHE_MAX_ENTRIES = 4096;
+  const CACHE_MAX_LEN = 4096;
+  const readFileBytes = (pos, len) => {
+    const cacheable = len > 0 && len <= CACHE_MAX_LEN;
+    const key = cacheable ? `${pos}:${len}` : null;
+    if (key) {
+      const hit = cache.get(key);
+      if (hit) return hit;
+    }
+    const out = Buffer.alloc(len);
+    if (fd === null || len <= 0 || pos < 0 || pos >= fileSize) return out;
+    try {
+      const want = Math.min(len, fileSize - pos);
+      let done = 0;
+      while (done < want) {
+        const n = fs.readSync(fd, out, done, want - done, pos + done);
+        if (!(n > 0)) break;
+        done += n;
+      }
+    } catch {}
+    if (key) {
+      if (cache.size >= CACHE_MAX_ENTRIES) cache.clear();
+      cache.set(key, out);
+    }
+    return out;
+  };
+  const segments = [];
+  if (fd !== null && fileSize >= 64) {
+    const ident = readFileBytes(0, 64);
+    if (ident[0] === 0x7f && ident[1] === 0x45 && ident[2] === 0x4c && ident[3] === 0x46 && ident[4] === 2) {
+      try {
+        const phoff = Number(ident.readBigUInt64LE(32));
+        const phentsize = ident.readUInt16LE(54);
+        const phnum = ident.readUInt16LE(56);
+        if (phentsize >= 56 && phnum > 0 && phnum < 256) {
+          const table = readFileBytes(phoff, phentsize * phnum);
+          for (let i = 0; i < phnum; i++) {
+            const o = i * phentsize;
+            if (o + 56 > table.length) break;
+            if (table.readUInt32LE(o) !== 1) continue; // PT_LOAD
+            const off = Number(table.readBigUInt64LE(o + 8));
+            const vaddr = Number(table.readBigUInt64LE(o + 16));
+            const filesz = Number(table.readBigUInt64LE(o + 32));
+            if (filesz > 0 && off + filesz <= fileSize && vaddr + filesz <= LIBG_SIZE)
+              segments.push({ off, vaddr, filesz });
+          }
+        }
+      } catch {}
+    }
+  }
+  if (!segments.length && fd !== null) {
+    // Synthetic test stub / non-ELF fallback: file offset == RVA.
+    segments.push({ off: 0, vaddr: 0, filesz: Math.min(fileSize, LIBG_SIZE) });
+  }
+  const overlay = new Map();
+  try {
+    if (bssPath && fs.existsSync(bssPath)) {
+      const raw = zlib.gunzipSync(fs.readFileSync(bssPath));
+      for (let i = 0; i + 8 <= raw.length; i += 8) {
+        const off = raw.readUInt32LE(i);
+        const val = raw.readUInt32LE(i + 4);
+        if (off + 4 <= LIBG_SIZE && val !== 0) overlay.set(off, val);
+      }
+    }
+  } catch {}
+  const segmentForByte = (rva) => {
+    for (const seg of segments) {
+      if (rva >= seg.vaddr && rva < seg.vaddr + seg.filesz) return seg;
+    }
+    return null;
+  };
+  const readByteAt = (rva) => {
+    if (rva < 0 || rva >= LIBG_SIZE) return 0;
+    const seg = segmentForByte(rva);
+    if (seg) {
+      const b = readFileBytes(seg.off + rva - seg.vaddr, 1);
+      return b[0];
+    }
+    const word = overlay.get(rva & ~3);
+    if (word === undefined) return 0;
+    return (word >>> ((rva & 3) * 8)) & 0xff;
+  };
+  const reader = (off, size) => {
+    const start = Number(off) || 0;
+    const len = Math.max(0, Math.floor(Number(size) || 0));
+    if (!len) return Buffer.alloc(0);
+    for (const seg of segments) {
+      if (start >= seg.vaddr && start + len <= seg.vaddr + seg.filesz) {
+        return readFileBytes(seg.off + start - seg.vaddr, len);
+      }
+    }
+    const out = Buffer.alloc(len);
+    for (let i = 0; i < len; i++) out[i] = readByteAt(start + i);
+    return out;
+  };
+  reader.close = () => {
+    cache.clear();
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+      fd = null;
+    }
+  };
+  return reader;
 }
 
 function finish(message) {
@@ -477,11 +587,15 @@ function finish(message) {
   } catch {}
 }
 
-function main() {
+let reader = null;
+let bootstrapScript = null;
+
+function executeCode(request) {
+  const code = String(request && request.code != null ? request.code : '');
   let context;
   try {
     context = vm.createContext(
-      { __readLibg: makeLibgReader() },
+      { __readLibg: reader },
       {
         name: 'challenge-20108',
         codeGeneration: { strings: true, wasm: false },
@@ -489,10 +603,10 @@ function main() {
         microtaskMode: 'afterEvaluate',
       },
     );
-    vm.runInContext(BOOTSTRAP, context, { timeout: 200 });
+    if (!bootstrapScript) bootstrapScript = new vm.Script(BOOTSTRAP, { filename: 'challenge-bootstrap.js' });
+    bootstrapScript.runInContext(context, { timeout: 200 });
   } catch (error) {
-    finish({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
-    return;
+    return { ok: false, kind: 'execError', error: String((error && error.message) || error) };
   }
 
   // Mirrors fn191: new Function(task.code).call({ api: ctx }); ctx.send(JSON.stringify(result)).
@@ -514,34 +628,53 @@ function main() {
     vm.runInContext(script, context, { timeout: EXEC_TIMEOUT_MS });
   } catch (error) {
     const timedOut = error && error.code === 'ERR_SCRIPT_EXECUTION_TIMEOUT';
-    finish({
-      ok: false,
-      kind: timedOut ? 'timeout' : 'execError',
-      error: String((error && error.message) || error),
-    });
-    return;
+    return { ok: false, kind: timedOut ? 'timeout' : 'execError', error: String((error && error.message) || error) };
   }
 
   let threw;
   try {
     threw = vm.runInContext('globalThis.__threw', context, { timeout: 100 });
   } catch (error) {
-    finish({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
-    return;
+    return { ok: false, kind: 'execError', error: String((error && error.message) || error) };
   }
-  if (threw) {
-    finish({ ok: false, kind: 'execError', error: String(threw) });
-    return;
-  }
+  if (threw) return { ok: false, kind: 'execError', error: String(threw) };
 
   let outbox;
   try {
     outbox = Array.from(vm.runInContext('globalThis.__outbox.slice()', context, { timeout: 100 }));
   } catch (error) {
-    finish({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
+    return { ok: false, kind: 'execError', error: String((error && error.message) || error) };
+  }
+  return { ok: true, outbox: outbox.map((item) => String(item)) };
+}
+
+function main() {
+  if (workerData && workerData.persistent) {
+    reader = buildLibgReader(workerData.libgPath, workerData.bssPath);
+    parentPort.on('message', (message) => {
+      if (!message || typeof message !== 'object') return;
+      if (message.type === 'execute') {
+        let result;
+        try {
+          result = executeCode(message);
+        } catch (error) {
+          result = { ok: false, kind: 'execError', error: String((error && error.message) || error) };
+        }
+        try {
+          parentPort.postMessage({ id: message.id, ...result });
+        } catch {}
+      } else if (message.type === 'configure') {
+        if (reader && typeof reader.close === 'function') reader.close();
+        reader = buildLibgReader(message.libgPath, message.bssPath);
+        try {
+          parentPort.postMessage({ id: message.id, ok: true, configured: true });
+        } catch {}
+      }
+    });
     return;
   }
-  finish({ ok: true, outbox: outbox.map((item) => String(item)) });
+  reader = buildLibgReader(workerData && workerData.libgPath, workerData && workerData.bssPath);
+  finish(executeCode(workerData));
 }
 
 main();

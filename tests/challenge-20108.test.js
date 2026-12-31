@@ -33,7 +33,7 @@ function ensureLibgStub() {
 }
 test.after(() => fs.rmSync(libgStubDir, { recursive: true, force: true }));
 
-function makeMessaging(root) {
+function makeMessaging(root, configOverrides = {}) {
   const chunks = [];
   const socket = {
     destroyed: false,
@@ -42,7 +42,7 @@ function makeMessaging(root) {
     },
   };
   const m = new Messaging(socket, null, {
-    config: { ...baseConfig, libgPath: ensureLibgStub() },
+    config: { ...baseConfig, libgPath: ensureLibgStub(), ...configOverrides },
     account: {},
     root,
     accountPath: path.join(root, 'account.json'),
@@ -329,6 +329,39 @@ test('20108 NativeFunction emulates libg+0xbc050c and exposes Frida globals whil
     assert.equal(out.read, 0x464c457f);
     assert.equal(out.globals, 'function,function,function,object,object,object,function');
     assert.equal(out.leak, 'undefined,undefined,undefined,undefined,undefined,undefined,undefined');
+  } finally {
+    global.Debugger = old;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const loopFixture = require('./fixtures/challenge-20108-1438.json');
+
+test('20108 issue #18 loop payload (len=1438, BSS readU32) returns 14146 with vendored libg image', async (t) => {
+  const libgPath = path.join(rootBase, 'data', 'libg.so');
+  const bssPath = path.join(rootBase, 'data', 'libg-bss.bin.gz');
+  if (!fs.existsSync(libgPath) || !fs.existsSync(bssPath)) {
+    t.skip('data/libg.so or data/libg-bss.bin.gz not present');
+    return;
+  }
+  const old = global.Debugger;
+  global.Debugger = { info() {}, warn() {}, error: (msg) => assert.fail(msg) };
+  const root = path.join(rootBase, '.runtime', `test-20108-loop-${process.pid}`);
+  fs.rmSync(root, { recursive: true, force: true });
+  try {
+    const { m, chunks } = makeMessaging(root, { libgPath, libgBssPath: bssPath });
+    const raw = Buffer.from(JSON.stringify(loopFixture.raw));
+    assert.equal(raw.length, 1438);
+    await m.on20108(raw);
+    assert.equal(chunks.length, 2);
+    assert.equal(parse10321(chunks[1]).strings[0], String(loopFixture.expected));
+    // Persistent prewarmed worker answers follow-up challenges without spawn latency.
+    chunks.length = 0;
+    const started = Date.now();
+    await m.on20108(raw);
+    assert.equal(parse10321(chunks[1]).strings[0], String(loopFixture.expected));
+    assert.ok(Date.now() - started < 500, `warm challenge took ${Date.now() - started}ms`);
+    m.close('test');
   } finally {
     global.Debugger = old;
     fs.rmSync(root, { recursive: true, force: true });

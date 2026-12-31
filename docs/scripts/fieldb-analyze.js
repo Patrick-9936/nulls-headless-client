@@ -45,7 +45,7 @@ function walk(inputs) {
 }
 
 function parseBlock(buf) {
-  if (buf.length < 60 || buf.length > 1024) return null;
+  if (buf.length < 60 || buf.length > 8192) return null;
   const len1 = buf.readUInt16LE(56);
   if (len1 < 17 || 58 + len1 + 2 > buf.length) return null;
   const len2 = buf.readUInt16LE(58 + len1);

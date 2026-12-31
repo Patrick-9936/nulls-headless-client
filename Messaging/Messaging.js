@@ -18,6 +18,54 @@ const CHALLENGE_WORKER = path.join(__dirname, 'challengeWorker.js');
 // Captured canary tasks are `return A + B`; anything else is an escalation indicator.
 const TRIVIAL_ARITHMETIC = /^\s*return\s+\d+\s*(?:[+\-*/%]\s*\d+\s*)+;?\s*$/;
 
+// One shared sandbox worker per (libgPath, bssPath) per process. A persistent worker
+// holds its own V8 isolate and one lazy fd for libg.so; creating one per Client meant
+// 60 workers / >1 GB RSS per 60-bot attack. The worker is unref'd while idle and every
+// execute still gets a fresh vm context inside it (challengeWorker.js).
+const sharedChallengeWorkers = new Map();
+
+function failChallengeEntry(entry, error, overrides) {
+  if (sharedChallengeWorkers.get(entry.key) === entry) sharedChallengeWorkers.delete(entry.key);
+  const message =
+    (error && (error.code ? `${error.code}: ${error.message}` : error.message)) || String(error || 'worker failed');
+  for (const [id, pending] of [...entry.pending]) {
+    entry.pending.delete(id);
+    pending.owner._challengePending.delete(id);
+    clearTimeout(pending.timer);
+    pending.resolve((overrides && overrides.get(id)) || { ok: false, kind: 'execError', error: message });
+  }
+  try {
+    const ending = entry.worker.terminate();
+    if (ending && typeof ending.catch === 'function') ending.catch(() => {});
+  } catch {}
+}
+
+function createChallengeEntry(key, libgPath, bssPath) {
+  const worker = new Worker(CHALLENGE_WORKER, {
+    workerData: { persistent: true, libgPath, bssPath },
+    resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
+  });
+  const entry = { key, worker, pending: new Map(), seq: 0 };
+  sharedChallengeWorkers.set(key, entry);
+  worker.on('message', (message) => {
+    if (!message || typeof message !== 'object') return;
+    const pending = entry.pending.get(message.id);
+    if (!pending) return;
+    entry.pending.delete(message.id);
+    pending.owner._challengePending.delete(message.id);
+    clearTimeout(pending.timer);
+    if (entry.pending.size === 0) worker.unref();
+    pending.resolve(message);
+  });
+  worker.on('error', (error) => failChallengeEntry(entry, error));
+  worker.on('exit', (code) => {
+    if (sharedChallengeWorkers.get(key) === entry)
+      failChallengeEntry(entry, new Error(`worker exited with code ${code}`));
+  });
+  worker.unref();
+  return entry;
+}
+
 class Messaging {
   constructor(socket, queue, options) {
     this._socket = socket;
@@ -37,6 +85,13 @@ class Messaging {
           ? new LegacyCrypto(this.config)
           : new ModernCrypto(this.config);
     if (this.dump) fs.mkdirSync(path.join(this.root, 'PacketsDumps'), { recursive: true });
+    this._challengeEntry = null;
+    this._challengePending = new Map();
+    // Warm the shared persistent sandbox worker before login so the first 20108 is answered
+    // within the server's short retry window instead of paying ~250 ms worker startup.
+    try {
+      this._ensureChallengeWorker();
+    } catch {}
   }
   saveAccount() {
     fs.writeFileSync(this.accountPath, JSON.stringify(this.account, null, 2));
@@ -50,6 +105,9 @@ class Messaging {
     this.closeReason = reason;
     clearInterval(this.keepAlive);
     clearTimeout(this.actionTimeout);
+    // Drop only this connection's pending challenge calls; the shared worker stays warm
+    // for other Clients in the same process.
+    this._cancelChallengePending(new Error('connection closed'));
     Debugger.info(`closing connection: ${reason}`);
     try {
       this._socket.end();
@@ -99,6 +157,86 @@ class Messaging {
     this._challengeChain = next.catch(() => {});
     return next;
   }
+  challengePaths() {
+    return {
+      // data/libg.so and data/libg-bss.bin.gz are the vendored v70.877 image + stable .bss overlay;
+      // tests can point config.libgPath / config.libgBssPath elsewhere.
+      libgPath: (this.config && this.config.libgPath) || path.join(__dirname, '..', 'data', 'libg.so'),
+      bssPath:
+        this.config && this.config.libgBssPath !== undefined
+          ? this.config.libgBssPath
+          : path.join(__dirname, '..', 'data', 'libg-bss.bin.gz'),
+    };
+  }
+  _cancelChallengePending(error) {
+    const message = (error && error.message) || String(error || 'cancelled');
+    for (const [id, pending] of [...this._challengePending]) {
+      this._challengePending.delete(id);
+      clearTimeout(pending.timer);
+      const entry = pending.entry;
+      if (entry && entry.pending.get(id) === pending) {
+        entry.pending.delete(id);
+        if (entry.pending.size === 0) entry.worker.unref();
+      }
+      pending.resolve({ ok: false, kind: 'execError', error: message });
+    }
+  }
+  _ensureChallengeWorker() {
+    const { libgPath, bssPath } = this.challengePaths();
+    const key = `${libgPath}\0${bssPath}`;
+    if (
+      this._challengeEntry &&
+      this._challengeEntry.key === key &&
+      sharedChallengeWorkers.get(key) === this._challengeEntry
+    )
+      return this._challengeEntry;
+    let entry = sharedChallengeWorkers.get(key);
+    if (!entry) entry = createChallengeEntry(key, libgPath, bssPath);
+    this._challengeEntry = entry;
+    return entry;
+  }
+  _runChallengeWorkerCode(code) {
+    return new Promise((resolve) => {
+      let entry;
+      try {
+        entry = this._ensureChallengeWorker();
+      } catch (error) {
+        resolve({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
+        return;
+      }
+      const id = ++entry.seq;
+      const pending = { entry, owner: this, timer: null, resolve };
+      const timer = setTimeout(() => {
+        if (entry.pending.get(id) !== pending) return;
+        // Hard timeout means the shared worker itself is stuck (vm timeout should have
+        // caught ordinary loops): discard it and fail every request it held; the next
+        // challenge spawns a fresh worker. Other connections are unaffected otherwise.
+        const overrides = new Map();
+        for (const [otherId] of entry.pending) {
+          overrides.set(otherId, {
+            ok: false,
+            kind: otherId === id ? 'timeout' : 'execError',
+            error: otherId === id ? `hard timeout after ${CHALLENGE_HARD_KILL_MS}ms` : 'worker killed after timeout',
+          });
+        }
+        failChallengeEntry(entry, new Error(`hard timeout after ${CHALLENGE_HARD_KILL_MS}ms`), overrides);
+      }, CHALLENGE_HARD_KILL_MS);
+      timer.unref?.();
+      pending.timer = timer;
+      entry.pending.set(id, pending);
+      this._challengePending.set(id, pending);
+      entry.worker.ref();
+      try {
+        entry.worker.postMessage({ type: 'execute', id, code });
+      } catch (error) {
+        entry.pending.delete(id);
+        this._challengePending.delete(id);
+        clearTimeout(timer);
+        if (entry.pending.size === 0) entry.worker.unref();
+        resolve({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
+      }
+    });
+  }
   runChallengeCode(code) {
     return new Promise((resolve) => {
       const started = Date.now();
@@ -110,19 +248,7 @@ class Messaging {
         resolve();
         return;
       }
-      let worker = null;
-      let settled = false;
-      let hardTimer = null;
-      const done = (outcome) => {
-        if (settled) return;
-        settled = true;
-        if (hardTimer) clearTimeout(hardTimer);
-        if (worker) {
-          try {
-            const ending = worker.terminate();
-            if (ending && typeof ending.catch === 'function') ending.catch(() => {});
-          } catch {}
-        }
+      this._runChallengeWorkerCode(String(code)).then((outcome) => {
         if (!outcome || !outcome.ok) {
           const kind = outcome && outcome.kind === 'timeout' ? 'timeout' : 'execError';
           const error = String((outcome && outcome.error) || 'unknown error');
@@ -143,35 +269,7 @@ class Messaging {
           }
         }
         resolve();
-      };
-      try {
-        worker = new Worker(CHALLENGE_WORKER, {
-          workerData: {
-            code: String(code),
-            // data/libg.so is local-only (not in git); tests pass a synthetic stub via config.libgPath.
-            libgPath: (this.config && this.config.libgPath) || require('node:path').join(__dirname, '..', 'data', 'libg.so'),
-          },
-          resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
-        });
-      } catch (error) {
-        done({ ok: false, kind: 'execError', error: String((error && error.message) || error) });
-        return;
-      }
-      worker.once('message', (message) => {
-        done(message && typeof message === 'object' ? message : { ok: false, kind: 'execError', error: 'empty result' });
       });
-      worker.once('error', (error) => {
-        const message = (error && (error.code ? `${error.code}: ${error.message}` : error.message)) || String(error);
-        done({ ok: false, kind: 'execError', error: message });
-      });
-      worker.once('exit', (exitCode) => {
-        if (!settled) done({ ok: false, kind: 'execError', error: `worker exited with code ${exitCode}` });
-      });
-      hardTimer = setTimeout(
-        () => done({ ok: false, kind: 'timeout', error: `hard timeout after ${CHALLENGE_HARD_KILL_MS}ms` }),
-        CHALLENGE_HARD_KILL_MS,
-      );
-      hardTimer.unref?.();
     });
   }
   on20108(payload) {
@@ -743,7 +841,7 @@ class Messaging {
       const ByteStream = require('../DataStream/ByteStream');
       const s = new ByteStream();
       s.writeRequiredString(this.action.text);
-      this.send(14049, s.getBytes(), 23);  // libg v70: version 23, было 0
+      this.send(14049, s.getBytes(), 23); // libg v70: version 23, было 0
       return;
     }
     if (this.action.mode === 'join-room') {

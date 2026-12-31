@@ -1,0 +1,10 @@
+{
+  "name": "issue-18-loop-2026-12-30T14:22:57Z",
+  "at": "2026-12-30T14:22:57.694Z",
+  "expected": 14146,
+  "raw": {
+    "code": "return ((new NativeFunction(this.api.libg.base.add((33310>22381?(59666^this.api.libg.base.add($armv8_armv7(22156132,19632604)).readU32()):eval((()=>{const a=[19284,21841],b=[20819,20053],c=[21599,23374];return a.concat(b,c).map(x=>(x^=25447,String.fromCharCode(x>>>8,x&255))).join('').slice(0,12)})()))+$armv8_armv7(12262383,9783271)),'int',['int','int']))(21337,13083)+((61377^this.api.libg.base.add($armv8_armv7(22156084,19632556)).readU32())&(((40221|eval((()=>{const a=[11492],b=[12000],c=[10967];return a.concat(b,c).map(x=>(x^=8151,String.fromCharCode(x>>>8,x&255))).join('').slice(0,5)})()))-(this.api.libg.base.add($armv8_armv7(22151924,19630716)).readU32()>37114?56898:(47877>this.api.libg.base.add($armv8_armv7(22113596,19600268)).readU32()?35699:26401)))-(((10670|this.api.libg.base.add($armv8_armv7(22146868,19625700)).readU32())-(new NativeFunction(this.api.libg.base.add(this.api.libg.base.add($armv8_armv7(22144348,19623980)).readU32()+$armv8_armv7(12322048,9842936)),'int',['int','int']))(6855,31365))^((44853>29273?((36444>42900?this.api.libg.base.add($armv8_armv7(22136356,19616436)).readU32():58034)+26206):58383)>((47938>17744?this.api.libg.base.add($armv8_armv7(22150652,19628520)).readU32():4829)>22939?this.api.libg.base.add($armv8_armv7(22155012,19631564)).readU32():(40940>26477?46272:20446))?this.api.libg.base.add($armv8_armv7(22135412,19615860)).readU32():11473)))))",
+    "scope": 1,
+    "action": "executeCode"
+  }
+}
