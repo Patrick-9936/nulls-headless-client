@@ -66,7 +66,8 @@ test('silent login close writes cooldown, clear diagnosis and blocks immediate r
     assert.equal(rejected.reason, 'silent-close');
     assert.equal(rejected.afterLogin, true);
     assert.equal(typeof rejected.elapsedMs, 'number');
-    const cooldown = JSON.parse(fs.readFileSync(path.join(root, '.runtime/login-cooldown.json'), 'utf8'));
+    const cooldownMap = JSON.parse(fs.readFileSync(path.join(root, '.runtime/login-cooldowns.json'), 'utf8'));
+    const cooldown = cooldownMap[Object.keys(cooldownMap)[0]];
     assert.ok(cooldown.until > Date.now());
     assert.equal(cooldown.reason, 'login-rejected-silent');
     client.close();

@@ -5,9 +5,21 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
-## [Unreleased]
+## [0.5.9] — 2026-12-31
 
 ### Исправлено
+- **Глобальный login-cooldown блокировал все аккаунты**: `.runtime/login-cooldown.json` был один на
+  процесс/машину — один молчаливый обрыв после `Login` (сгоревший прокси) писал общий cooldown и
+  останавливал все клиенты с тем же `root` до его истечения (0 соединений в движке с 60 аккаунтами).
+  Теперь кулдаун per-proxy/per-account: `.runtime/login-cooldowns.json` (`proxy:<url>` /
+  `direct:<accountKey>`), старый общий файл не читается; при пуле прокси `_handleProxyFailure`
+  помечает сгоревший прокси плохим и переключает на следующий, остальные аккаунты работают.
+  `--login-cooldown-ms 0` / `NULLS_LOGIN_COOLDOWN_MS=0` по-прежнему отключает.
+- **`play --matchmake` после stale-команды/таймаута `24124`**: перед матчмейком `leave-room`
+  получает 8 с, а `create-room` при ответе «You are already in a team», таймауте `24124` или
+  гонке с `20108` один раз очищает комнату (`leave-room`) и повторяет `create-room`; затем
+  отправляет `ready`/ждёт `20405 → 20559 → 24112`. Проверено: после `leave-room` матчмейк
+  создаёт type 0 комнату и получает `20405`, без `Нет подтверждения сервера ... 24124`.
 - **Регион аккаунта и клуба** (`lib/Actions.js`, `lib/Args.js`, `lib/Client.js`):
   - `create-account --region XX` и `account-region --region XX` сохраняют подтверждённые
     `country`, `region` и `countryVerified` в файл аккаунта; `LoginOk/Home` также обновляет
