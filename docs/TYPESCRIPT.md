@@ -1,10 +1,11 @@
 # TypeScript в Nulls headless client
 
-Статус на 2026-12-31 (раунд 5): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
+Статус на 2026-12-31 (раунд 6): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
 весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда.
-**141 файл (≈30 840 строк) проходит полную проверку типов** без исключений;
-**31 файл (≈18 740 строк) ещё помечен `// @ts-nocheck`** — 9 production-модулей
-(включая вендорный `Crypto/NaClNative19.ts`) и 22 теста (точный список ниже).
+**149 файлов (≈40 100 строк) проходят полную проверку типов** без исключений;
+**23 файла (≈9 500 строк) ещё помечены `// @ts-nocheck`** — из production-кода остался
+только вендорный `Crypto/NaClNative19.ts` (1303 строки, порт TweetNaCl), плюс 22 теста
+(точный список ниже).
 
 Работа ведётся в отдельной копии `~/nulls-060-ts`, ветка `typescript-migration`; основной
 `~/nulls-060` не изменялся, VPS и GitHub не трогались.
@@ -37,32 +38,36 @@
 | | Файлов | Строк | Примечание |
 |---|---|---|---|
 | Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 586 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
-| Без `@ts-nocheck` (проверяются `tsc`) | 141 | 30 840 | раунды 1–5: 14 → 91 → 127 → 135 → 141 файлов |
-| С `// @ts-nocheck` (типизация впереди) | 31 | 18 740 | 9 production-модулей (вкл. вендорный NaClNative19) + 22 теста |
+| Без `@ts-nocheck` (проверяются `tsc`) | 149 | 40 101 | раунды 1–6: 14 → 91 → 127 → 135 → 141 → 149 файлов |
+| С `// @ts-nocheck` (типизация впереди) | 23 | 9 474 | 1 production-модуль (вендорный `Crypto/NaClNative19.ts`) + 22 теста |
 
 Динамика: раунд 1 — 14, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — 127 (45), раунд 4 — 135 (37),
-раунд 5 — **141** (`@ts-nocheck`: 81 → 45 → 37 → 31).
+раунд 5 — 141 (31), раунд 6 — **149** (`@ts-nocheck`: 81 → 45 → 37 → 31 → 23).
 
-### Осталось с `@ts-nocheck` (31)
+### Осталось с `@ts-nocheck` (23)
 
-Production (9):
-- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки; остаётся вендорным);
-- `lib/`: `Actions` (1305), `BattleVision` (2653), `CLI` (1169), `Client` (1085), `Protocol` (356),
-  `ProxyPool` (614), `Resident` (1206), `VisionSpectator` (801).
+Production (1):
+- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки, IIFE, `var`; принятое исключение).
 
 Тесты (22): `account-region`, `auto-update`, `battle`, `battle-codec`, `brawltv`, `brawltv-spectator`,
 `candidates`, `connect`, `connect-cli`, `errors`, `errors-integration`, `fleet`, `integration-cli`,
 `integration-login`, `license-pool`, `license-pool-client`, `license-update`, `profile-social`,
 `proxy`, `recommended-clubs`, `resident`, `tui`.
 
-Снято в раунде 5 (6 файлов, 37 → 31): `lib/Connect`, `Messaging/Messaging`, `TUI`,
-`lib/resp/script_diff`, `lib/resp/script_watch`, `lib/resp/fast_vm_sym2`. Правки: `new Promise<void>`,
-`Record<string, any>` для `headers/params/report/diff/queue`, `PropertyDescriptor` для дескрипторов
-`Object.defineProperty`, дефолты `makeFrame(..., argv = [], ...)`/`runFrame(fr, opts = {})`,
-`connectAccount(file, name = undefined)`, `done(v, e = undefined)`, поля класса `App`
-(`logs`, `languageInfo`, `uiLanguage`).
-`tsconfig.json` не менялся: `strict: true` с ослабленными `noImplicitAny`/`strictNullChecks`/
-`useUnknownInCatchVariables`/`strictPropertyInitialization`/`strictFunctionTypes`/`noImplicitThis`.
+Снято в раунде 6 (8 файлов, 31 → 23): `lib/Protocol`, `lib/Client`, `lib/CLI`, `lib/ProxyPool`,
+`lib/Resident`, `lib/VisionSpectator`, `lib/Actions`, `lib/BattleVision`.
+Правки: `Record<string, any>` для опций/результатов/объектов-накопителей (`message`, `body`,
+`details`, `record`, `skipped`, `report`, `result`, `out`, `prefs`, `cand`), восстановлены
+испорченные `catch`-блоки (`_hpTable = {}`, `_grids = {}`, `data = {}`), поля классов
+(`Resident`: `sleepFn`, `wasOnline`, `clubMembersCache`), `new Promise<void>`,
+`Map<any, any>` для `prevEnts`/`prevObjs`/`objectBases`, `parseCharacterPrefix(...) || {}`
+приведён к `Record<string, any>`, `const direct: any`, `const result: any` для проверок прокси.
+
+**`tsconfig.json` не ужесточался**: `strict: true` с ослабленными `noImplicitAny`,
+`strictNullChecks`, `useUnknownInCatchVariables`, `strictPropertyInitialization`,
+`strictFunctionTypes`, `noImplicitThis` — типизированные модули используют прагматичные
+`any`/`Record<string, any>` в динамических местах, поэтому включение этих флагов сразу даст
+сотни ошибок; это следующий отдельный проход.
 
 Точный список:
 
@@ -70,7 +75,9 @@ Production (9):
 cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort
 ```
 
-### Полностью проверяемые модули (без `@ts-nocheck`, 141 файл)
+### Полностью проверяемые модули (без `@ts-nocheck`, 149 файлов)
+
+Весь production-код, кроме вендорного `Crypto/NaClNative19.ts`, и 31 тест из 53.
 
 - `Program.ts` + `types/globals.d.ts`;
 - `DataStream/` (2): `ByteStream`, `Queue`;
