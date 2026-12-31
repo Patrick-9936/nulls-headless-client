@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // lib/Resident.js — автономный «житель» аккаунта: клуб, чат, приглашения,
@@ -237,6 +236,9 @@ function errorText(error) {
 }
 
 class Resident {
+  clubMembersCache: any;
+  sleepFn: any;
+  wasOnline: any;
   ClientClass: any;
   account: any;
   accountKey: any;
@@ -585,7 +587,7 @@ class Resident {
         AccountLanguage.fromAccount(this.client?.account) ||
         AccountLanguage.fromCountry(ownCountry);
       const ownLanguage = ownLangInfo?.lang || null;
-      const recArgs = { timeout: 15000 };
+      const recArgs: Record<string, any> = { timeout: 15000 };
       if (ownCountry) recArgs.region = ownCountry;
       if (ownLanguage) recArgs.lang = ownLanguage;
       if (this.allowForeignClubs) recArgs.allRegions = true;

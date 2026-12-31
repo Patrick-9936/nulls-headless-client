@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // Spectator / Brawl TV world decoder for VisionUpdate (24109) v70.877 frames.
 //
@@ -89,7 +88,7 @@ function hpTable() {
   try {
     _hpTable = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'data', 'brawler-hp.json'), 'utf8'));
   } catch {
-    _hpTable: Record<string, any> = {};
+    _hpTable = {};
   }
   return _hpTable;
 }
@@ -113,7 +112,7 @@ function decodeHeader(br) {
   const ownId = br.positiveInt(21);
   const secondId = br.positiveInt(21);
   const headerFlag = br.boolean();
-  const header = { ownId, secondId, headerFlag, headerList: null, headerExtra: 0 };
+  const header: Record<string, any> = { ownId, secondId, headerFlag, headerList: null, headerExtra: 0 };
   if (headerFlag) {
     const count = br.positiveInt(7);
     header.headerList = Array.from({ length: count }, () => br.positiveInt(7));
@@ -125,7 +124,7 @@ function decodeHeader(br) {
 }
 
 function decodePlayerBlock(br, playerIndex, own, modeId) {
-  const p = { own, playerIndex };
+  const p: Record<string, any> = { own, playerIndex };
   if (own) {
     p.superCharge = br.positiveInt(12);
     p.chargeType = br.positiveInt(3);
@@ -337,12 +336,12 @@ function mapsGrids() {
   try {
     const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib');
     _grids = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'data', 'maps-grids.json.gz'))));
-  } catch { _grids: Record<string, any> = {}; }
+  } catch { _grids = {}; }
   return _grids;
 }
-function gridFromEntry(name, g) {
+function gridFromEntry(name: any, g: any) {
   const tiles: Record<string, any> = {};
-  for (const [ch, fl] of Object.entries(g.t || {})) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
+  for (const [ch, fl] of Object.entries((g.t || {}) as Record<string, any>)) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
   return { name, width: g.w, height: g.h, grid: g.g, tiles };
 }
 function mapGridForMeta(meta) {
@@ -384,7 +383,7 @@ function findGridForRect(rect, tileCount, meta) {
   if (_rectGridCache.has(cacheKey)) return _rectGridCache.get(cacheKey);
   const needW = rect[2] + 1, needH = rect[3] + 1;
   const matches = [];
-  for (const [name, g] of Object.entries(mapsGrids())) {
+  for (const [name, g] of Object.entries(mapsGrids() as Record<string, any>)) {
     if (g.w < needW || g.h < needH) continue;
     const mm = gridFromEntry(name, g);
     if (gridFlagCount(mm, rect) === tileCount) {
@@ -642,8 +641,8 @@ function scanCharacters(data, post, refs, charIndexes, maxX, maxY, totalBits) {
 function diffWorld(prev, world) {
   const events = [];
   if (!prev || !prev.decoded) return events;
-  const prevEnts = new Map((prev.entities || []).map((e) => [e.id, e]));
-  for (const e of world.entities || []) {
+  const prevEnts: Map<any, any> = new Map(((prev.entities || []) as any[]).map((e: any) => [e.id, e]));
+  for (const e of (world.entities || []) as any[]) {
     const old = prevEnts.get(e.id);
     if (!old) events.push({ type: 'spawn', id: e.id, kind: e.kind, x: e.x, y: e.y });
     else {
@@ -695,7 +694,7 @@ function decodeDirect(data, meta: Record<string, any> = {}) {
   for (let i = 0; i < objects.length; i++) {
     if (objects[i].classIndex === 0) continue;
     const obj = objects[i];
-    const entity = { ...obj, bodyDecoded: false };
+    const entity: Record<string, any> = { ...obj, bodyDecoded: false };
     // Objects after characters are not decoded bit-exactly (bodies depend on
     // class data tables); expose metadata and refs.
     if (obj.kind === 'projectile') projectiles.push(entity);

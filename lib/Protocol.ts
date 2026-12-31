@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { AppError } = require('./Errors');
 const ByteStream = require('../DataStream/ByteStream');
@@ -351,7 +350,7 @@ function encodeBody(command, args: Record<string, any> = {}) {
   return { id, payload: s.getBytes() };
 }
 function encode(command, args) {
-  const message = encodeBody(command, args);
+  const message: Record<string, any> = encodeBody(command, args);
   message.version = require('../docs/protocol-evidence.json')[message.id]?.version || 0;
   return message;
 }

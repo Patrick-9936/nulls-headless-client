@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('node:fs');
 const path = require('node:path');
@@ -171,7 +170,7 @@ class Client extends EventEmitter {
   // code/kind, чтобы fleet мог отличить сеть от отказа сервера без разбора сообщения.
   status(state, error = null) {
     this.state = state;
-    const failure = error instanceof Error ? error : null;
+    const failure = error instanceof Error ? (error as any) : null;
     this.lastError = failure ? failure.message : error;
     this.emit('state', {
       state,
@@ -190,7 +189,7 @@ class Client extends EventEmitter {
       fs.mkdirSync(dir, { recursive: true });
       const key = this.messaging?.crypto?.sessionKey;
       const token = key ? Buffer.from(key).toString('hex') : null;
-      const record = {
+      const record: Record<string, any> = {
         timestamp: new Date().toISOString(),
         token,
         reason,
@@ -807,7 +806,7 @@ class Client extends EventEmitter {
         if (item.errors.includes(type)) {
           let detail = `пакет ${type}, данные ${payload.toString('hex').slice(0, 32)}`;
           // Код отказа сервера для 24129 — второе VInt; кладём его в details, текст не меняется.
-          const details = { packet: type, expected: item.types };
+          const details: Record<string, any> = { packet: type, expected: item.types };
           if (type === 24129) {
             const s = Decode.stream(payload);
             s.readVInt();

@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // Harvest + parallel validation + scoring for the proxy pool.
@@ -66,7 +65,7 @@ function checkTcp(host, port, timeoutMs = 2500) {
 }
 
 // url=null performs a direct (no proxy) health check.
-function checkHello(url, { config, helloFrame, timeoutMs = 7000 } = {}) {
+function checkHello(url, { config, helloFrame, timeoutMs = 7000 }: Record<string, any> = {}) {
   return new Promise((resolve) => {
     let proxy = null;
     if (url) {
@@ -119,7 +118,7 @@ function checkHello(url, { config, helloFrame, timeoutMs = 7000 } = {}) {
 // 70 pts speed (1000/(1000+latencyMs): 0ms=70, 500ms=46.7, 2s=23.3),
 // 20 pts reliability (successes/(successes+failures)),
 // 10 pts freshness (exp(-ageHours/6), 1.0 right after a successful check).
-function computeScore({ latencyMs, successes = 0, failures = 0, lastSeen = Date.now() }) {
+function computeScore({ latencyMs, successes = 0, failures = 0, lastSeen = Date.now() }: Record<string, any>) {
   const latency = Math.max(0, Number(latencyMs) || 0);
   const total = Math.max(0, Number(successes) || 0) + Math.max(0, Number(failures) || 0);
   const reliability = total > 0 ? Math.max(0, Number(successes) || 0) / total : 0;
@@ -284,10 +283,10 @@ async function harvest(options: Record<string, any> = {}) {
     }
   });
   // Keep stable order: groups were pushed as downloads completed -> sort by source order.
-  const order = new Map(sources.map((source, index) => [source.name, index]));
+  const order: Map<any, any> = new Map(sources.map((source: any, index: number) => [source.name, index]));
   groups.sort((a, b) => (order.get(a.name) ?? 0) - (order.get(b.name) ?? 0));
 
-  const rawEntries = sourceStats.reduce((sum, item) => sum + (item ? item.entries : 0), 0);
+  const rawEntries = sourceStats.reduce((sum: number, item: any) => sum + (item ? item.entries : 0), 0);
   const seen = new Set();
   const origins = new Map();
   const candidates = [];
@@ -326,7 +325,7 @@ async function harvest(options: Record<string, any> = {}) {
 
 // --- validate ---------------------------------------------------------------
 function reasonsSummary(map) {
-  return Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1]));
+  return Object.fromEntries(Object.entries(map as Record<string, number>).sort((a, b) => b[1] - a[1]));
 }
 
 async function validate(candidates, options: Record<string, any> = {}) {
@@ -362,7 +361,7 @@ async function validate(candidates, options: Record<string, any> = {}) {
           tcpReasons['invalid proxy'] = (tcpReasons['invalid proxy'] || 0) + 1;
           continue;
         }
-        const result = await checkTcp(proxy.host, proxy.port, tcpTimeoutMs);
+        const result: any = await checkTcp(proxy.host, proxy.port, tcpTimeoutMs);
         tcpChecked++;
         if (result.ok) tcpAlive.push({ url, tcpMs: result.ms });
         else tcpReasons[result.reason || 'tcp failed'] = (tcpReasons[result.reason || 'tcp failed'] || 0) + 1;
@@ -382,7 +381,7 @@ async function validate(candidates, options: Record<string, any> = {}) {
     Array.from({ length: gameLimit }, async () => {
       while (cursor < tcpAlive.length && !expired() && valid.length < maxValid) {
         const item = tcpAlive[cursor++];
-        const result = await checkHello(item.url, { config, helloFrame, timeoutMs: gameTimeoutMs });
+        const result: any = await checkHello(item.url, { config, helloFrame, timeoutMs: gameTimeoutMs });
         gameChecked++;
         if (result.ok) valid.push({ url: item.url, tcpMs: item.tcpMs, latencyMs: result.latencyMs, tunnelMs: result.tunnelMs });
         else gameReasons[result.reason || 'game failed'] = (gameReasons[result.reason || 'game failed'] || 0) + 1;
@@ -442,7 +441,7 @@ async function runCycle(options: Record<string, any> = {}) {
   // (IP filtering / egress block) while proxies still can, so a failed direct
   // check is advisory: the cycle continues through proxies. If direct failed and
   // no candidate even passes TCP, keep the old pool instead of wiping it.
-  const direct = process.env.NULLS_NO_DIRECT === '1'
+  const direct: any = process.env.NULLS_NO_DIRECT === '1'
     ? { ok: false, reason: 'skipped (NULLS_NO_DIRECT=1)' }
     : await checkHello(null, { config, helloFrame, timeoutMs: Math.max(5000, Number(options.directTimeoutMs) || 8000) });
   if (direct.ok) log(`direct hello ${direct.latencyMs}ms ok`);

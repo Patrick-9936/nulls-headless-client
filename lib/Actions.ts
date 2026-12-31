@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const Protocol = require('./Protocol');
 const Decode = require('./Decode');
@@ -197,9 +196,9 @@ function readClubCache(client, ttlMs = CLUB_CACHE_TTL_MS) {
   try {
     data = Store.read(clubCacheFile(client), {});
   } catch {
-    data: Record<string, any> = {};
+    data = {};
   }
-  const entries = data && typeof data.entries === 'object' && !Array.isArray(data.entries) ? data.entries : {};
+  const entries: Record<string, any> = data && typeof data.entries === 'object' && !Array.isArray(data.entries) ? data.entries : {};
   const fresh = new Map();
   for (const [tag, entry] of Object.entries(entries)) {
     if (!entry || typeof entry !== 'object') continue;
@@ -217,9 +216,9 @@ function writeClubCache(client, updates) {
   try {
     data = Store.read(file, {});
   } catch {
-    data: Record<string, any> = {};
+    data = {};
   }
-  const entries = data && typeof data.entries === 'object' && !Array.isArray(data.entries) ? { ...data.entries } : {};
+  const entries: Record<string, any> = data && typeof data.entries === 'object' && !Array.isArray(data.entries) ? { ...data.entries } : {};
   for (const [tag, entry] of updates) entries[tag] = entry;
   const now = Date.now();
   const ordered = Object.entries(entries)
@@ -426,7 +425,7 @@ async function filterRecommendations(client, rawClubs, args: Record<string, any>
     }
     return true;
   });
-  const result = {
+  const result: Record<string, any> = {
     clubs,
     ...base,
     filteredOut: filteredByRegion + filteredByLanguage,
@@ -956,7 +955,7 @@ async function execute(client, command, args: Record<string, any> = {}) {
     if (!regionApplied && !requestedRegion)
       throw refused('Сервер не подтвердил регион клуба', { command, field: 'region' });
     client.clubSettingsRegion = settings.region;
-    const out = {
+    const out: Record<string, any> = {
       confirmed: true,
       region: regionApplied ? settings.region : client.clubInfo.region || null,
       requestedRegion: settings.region,

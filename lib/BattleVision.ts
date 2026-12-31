@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 // VisionUpdate (24109) world-state decoder.
 //
@@ -60,7 +59,7 @@ const CLASS_BY_INDEX = [16, 6, 17, 18]; // character, projectile, area effect, i
 const KIND_BY_INDEX = ['character', 'projectile', 'areaEffect', 'item'];
 
 function decodePlayer(br, isOwn, variation) {
-  const player = { own: !!isOwn, superCharge: 0, overcharge: 0, heroIndex: 0, alive: false, superReady: false };
+  const player: Record<string, any> = { own: !!isOwn, superCharge: 0, overcharge: 0, heroIndex: 0, alive: false, superReady: false };
   if (isOwn) {
     player.superCharge = br.positiveInt(12);
     player.chargeType = br.positiveInt(3);
@@ -113,7 +112,7 @@ function decodeSkill(br) {
 
 function decodeCharacter(br, meta, ctx) {
   const own = ctx.own;
-  const e = {
+  const e: Record<string, any> = {
     kind: 'character',
     skin: -1,
     x: 0,
@@ -198,7 +197,7 @@ function decodeCharacter(br, meta, ctx) {
 
 function decodeProjectile(br, meta, ctx) {
   const info = (meta.projectileMeta && meta.projectileMeta[ctx.dataRef]) || {};
-  const e = {
+  const e: Record<string, any> = {
     kind: 'projectile',
     fixedXY: !!info.fixedXY,
     hidden: !!info.hidden,
@@ -249,8 +248,8 @@ function decodeProjectile(br, meta, ctx) {
 function diffWorld(prev, world) {
   const events = [];
   if (!prev || !prev.entities) return events;
-  const old = new Map((prev.entities || []).map((e) => [e.id, e]));
-  for (const e of world.entities || []) {
+  const old: Map<any, any> = new Map(((prev.entities || []) as any[]).map((e: any) => [e.id, e]));
+  for (const e of (world.entities || []) as any[]) {
     const p = old.get(e.id);
     if (!p) {
       events.push({ type: 'spawn', id: e.id, kind: e.kind });
@@ -267,12 +266,12 @@ function diffWorld(prev, world) {
         events.push({ type: 'move', id: e.id, fromX: p.x, fromY: p.y, x: e.x, y: e.y });
     }
   }
-  const prevObjs = new Map((prev.objects || []).map((o) => [o.id, o]));
-  const nowObjs = new Map((world.objects || []).map((o) => [o.id, o]));
-  for (const o of world.objects || []) {
+  const prevObjs: Map<any, any> = new Map(((prev.objects || []) as any[]).map((o: any) => [o.id, o]));
+  const nowObjs: Map<any, any> = new Map(((world.objects || []) as any[]).map((o: any) => [o.id, o]));
+  for (const o of (world.objects || []) as any[]) {
     if (o.kind === 'character') continue;
     const old = prevObjs.get(o.id);
-    const baseEv = { id: o.id, entityId: o.id, kind: o.kind, dataRef: o.dataRef };
+    const baseEv: Record<string, any> = { id: o.id, entityId: o.id, kind: o.kind, dataRef: o.dataRef };
     if (!old) {
       events.push({ type: 'spawn', ...baseEv, x: o.x, y: o.y, z: o.z, ownerIndex: o.ownerIndex });
     } else {
@@ -296,7 +295,7 @@ function diffWorld(prev, world) {
 function decodeLegacy(data, meta: Record<string, any> = {}) {
   if (!Buffer.isBuffer(data) || !data.length) throw new Error('Empty vision body');
   const br = new BitReader(data, 0);
-  const world = {
+  const world: Record<string, any> = {
     decoded: false,
     format: 'v70-bits',
     tick: Number.isInteger(meta.tick) ? meta.tick : null,
@@ -364,7 +363,7 @@ function decodeLegacy(data, meta: Record<string, any> = {}) {
   for (let p = 0; p < 2; p++) {
     const scoreOverride = br.boolean();
     const kill = br.boolean();
-    const entry = { scoreOverride, kill };
+    const entry: Record<string, any> = { scoreOverride, kill };
     if (kill) {
       const n = br.positiveInt(6);
       entry.kills = Array.from({ length: n }, () => ({ victim: br.positiveInt(6), stars: br.intValue(3) }));
@@ -561,7 +560,7 @@ function decodeV70(data, meta: Record<string, any> = {}) {
   let best = null;
   let lastErr = null;
   const evalCfg = (cfg) => {
-    const m = {
+    const m: Record<string, any> = {
       ...meta,
       ownPlayerIndex: cfg.ownSlot,
       spectator: cfg.ownSlot < 0,
@@ -621,7 +620,7 @@ function hpTable() {
   try {
     _hpTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'brawler-hp.json'), 'utf8'));
   } catch {
-    _hpTable: Record<string, any> = {};
+    _hpTable = {};
   }
   return _hpTable;
 }
@@ -664,7 +663,7 @@ function brawlerOf(dataRef) {
 function decodeModeV70(br, meta) {
   const id = Number.isInteger(meta.modeId) ? meta.modeId : 0;
   const flags = meta.flags || {};
-  const info = { modeId: id, modeVal: 0 };
+  const info: Record<string, any> = { modeId: id, modeVal: 0 };
   const pair7 = (n) => {
     const pairs = [];
     for (let i = 0; i < n; i++) pairs.push([br.positiveInt(7), br.positiveInt(7)]);
@@ -984,7 +983,7 @@ function findTileCountV70(data, tileStart, width, rect, PLAYER_COUNT, modeId, fl
   const maxN = Math.max(0, (rect[2] - rect[0] + 1) * (rect[3] - rect[1] + 1) * 2);
   const totalBits = data.length * 8;
   for (const strictZero of [true, false]) {
-    const f = { ...flags, strictZero };
+    const f: Record<string, any> = { ...flags, strictZero };
     let best = null;
     for (let N = 0; N <= maxN && tileStart + N < totalBits - 40; N++) {
       const ok = validatePostAt(data, tileStart + N, width, PLAYER_COUNT, modeId, f);
@@ -1153,7 +1152,7 @@ function mapsGrids() {
   try {
     _grids = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '..', 'data', 'maps-grids.json.gz'))));
   } catch {
-    _grids: Record<string, any> = {};
+    _grids = {};
   }
   return _grids;
 }
@@ -1162,7 +1161,7 @@ function mapGridByName(name) {
   const g = mapsGrids()[name];
   if (!g) return null;
   const tiles: Record<string, any> = {};
-  for (const [ch, fl] of Object.entries(g.t || {})) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
+  for (const [ch, fl] of Object.entries((g.t || {}) as Record<string, any>)) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
   return { name, width: g.w, height: g.h, grid: g.g, tiles };
 }
 function mapGridForId(mapId) {
@@ -1191,14 +1190,14 @@ function gridTileCountFor(mm, rect) {
 
 function findGridForRectV70(rect, tileCount) {
   if (!Number.isFinite(tileCount) || tileCount <= 0) return null;
-  const grids = mapsGrids();
+  const grids: Record<string, any> = mapsGrids();
   const needW = rect[2] + 1, needH = rect[3] + 1;
   let found = null;
   for (const [name, g] of Object.entries(grids)) {
     if (!g || g.w < needW || g.h < needH || !Array.isArray(g.g)) continue;
     const tiles: Record<string, any> = {};
-    for (const [ch, fl] of Object.entries(g.t || {})) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
-    const mm = { name, width: g.w, height: g.h, grid: g.g, tiles };
+    for (const [ch, fl] of Object.entries((g.t || {}) as Record<string, any>)) tiles[ch] = { destrOvertime: !!fl.d, blocksProjectiles: !!fl.b };
+    const mm: Record<string, any> = { name, width: g.w, height: g.h, grid: g.g, tiles };
     if (gridTileCountFor(mm, rect) === tileCount) {
       if (found) return null; // ambiguous match
       found = mm;
@@ -1207,11 +1206,11 @@ function findGridForRectV70(rect, tileCount) {
   return found;
 }
 
-const UINT_BITS = { 0x1d0: 0, 0x1d8: 1, 0x1e0: 2, 0x1e8: 3, 0x1f0: 4, 0x1f8: 5, 0x200: 6, 0x208: 7, 0x210: 8, 0x218: 9, 0x220: 10, 0x228: 11, 0x230: 12, 0x238: 13, 0x240: 14, 0x248: 15, 0x250: 16, 0x258: 17 };
+const UINT_BITS: Record<string, any> = { 0x1d0: 0, 0x1d8: 1, 0x1e0: 2, 0x1e8: 3, 0x1f0: 4, 0x1f8: 5, 0x200: 6, 0x208: 7, 0x210: 8, 0x218: 9, 0x220: 10, 0x228: 11, 0x230: 12, 0x238: 13, 0x240: 14, 0x248: 15, 0x250: 16, 0x258: 17 };
 // (reader is this BitReader; tag ids only matter as layout labels)
 
 function decodeBaseNonChar(br, kind, def, ctx) {
-  const e = { kind, grid: false, attachments: [] };
+  const e: Record<string, any> = { kind, grid: false, attachments: [] };
   if (kind === 3 && def && def.align) {
     const bits = (ctx.width || 21) < 22 ? 6 : 7;
     e.x = br.positiveInt(bits) * 300;
@@ -1413,7 +1412,7 @@ function decodeProjectileBody(br, def, ctx) {
   if (f1f9) {
     const n = br.positiveInt(6);
     for (let i = 0; i < n; i++) {
-      const o = { id: br.oftenZero(4) };
+      const o: Record<string, any> = { id: br.oftenZero(4) };
       // 01020d94 nested projectile component
       o.field = br.positiveInt(9);
       const f = br.boolean();
@@ -1437,7 +1436,7 @@ function decodeProjectileBody(br, def, ctx) {
 }
 
 function decodeBuffList(br) {
-  const out = { entries: [] };
+  const out: Record<string, any> = { entries: [] };
   let n = br.oftenZero(3);
   if (n === 0xff) n = br.positiveVInt(5) + 0xff;
   if (n <= 0) return out;
@@ -1486,7 +1485,7 @@ function decodeBuffList(br) {
 }
 
 function decodeSkillState(br, skillDef, charUp, opts: Record<string, any> = {}) {
-  const s = {
+  const s: Record<string, any> = {
     name: skillDef ? skillDef.n : null,
     cooldownMs: br.oftenZero(3) * 50,
     maxCooldownMs: br.oftenZero(3) * 50,
@@ -1529,7 +1528,7 @@ function decodeCharacterTailV2(data, start, def, opts: Record<string, any> = {})
   const TR = (label) => { if (opts.trace) opts.trace.push([label, br.pos]); };
   const t = def ? def.t || 0 : 0;
   const pr = (x) => x === 0 || x === 26;
-  const e = { kind: 'character' };
+  const e: Record<string, any> = { kind: 'character' };
   const sp = br.boolean();
   e.skin = sp ? br.positiveVInt(4) : -1;
   e.x = br.positiveInt(16);
@@ -1682,7 +1681,7 @@ function decodeCharacterTailV2(data, start, def, opts: Record<string, any> = {})
   if (!f96) {
     e.f240 = 0;
   } else {
-    flag240 = br.boolean();
+    flag240 = br.boolean() as any;
     e.f240 = flag240;
     e.f2dc = br.boolean();
     br.boolean(); br.boolean(); br.boolean(); br.boolean();
@@ -1954,7 +1953,7 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
   const modeCtx = flags.modeCtx || {};
   for (let pi = 0; pi < PLAYER_COUNT; pi++) {
     const own = pi === ownSlot;
-    const p = { own, playerIndex: pi };
+    const p: Record<string, any> = { own, playerIndex: pi };
     if (own) {
       p.superCharge = br.positiveInt(12);
       p.chargeType = br.positiveInt(3);
@@ -2191,7 +2190,7 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
   const bodyStart = br.pos;
   const idPrefix = [1000000, 2000000, 3000000, 4000000];
   const objects = refs.map((r, i) => {
-    const o = {
+    const o: Record<string, any> = {
       ...r,
       instance: ids[i],
       id: (idPrefix[r.classIndex] ?? 1000000) + ids[i],
@@ -2253,7 +2252,7 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
     if (!cand) cand = pick(true, true) || pick(true, false) || pick(false, false);
     nextFixed = null;
     if (!cand) throw new Error('v70 character base not found #' + ci);
-    const pref = parseCharacterPrefix(data, cand.start) || {};
+    const pref: Record<string, any> = parseCharacterPrefix(data, cand.start) || {};
     cand.refIndex = playerCharIndexes[ci];
     cand.id = id;
     cand.dataRef = ref.dataRef;
@@ -2305,7 +2304,7 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
       }
     } catch {}
     if (!cand) break;
-    const pref = parseCharacterPrefix(data, cand.start) || {};
+    const pref: Record<string, any> = parseCharacterPrefix(data, cand.start) || {};
     const def = charTables.chars[ref.dataRef];
     cand.refIndex = mci;
     cand.id = 1000000 + ids[mci];
@@ -2476,15 +2475,15 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
     else if (obj.kind === 'areaEffect') areaEffects.push(obj);
     else if (obj.kind === 'item') items.push(obj);
   }
-  let objectBases = new Map();
+  let objectBases: Map<any, any> = new Map();
   if (characters.length) {
     const lastChar = characters[characters.length - 1];
     const mapH = mm && probe.useGrid ? mm.height : Math.max(rect[3] + 1, 33);
     try {
       objectBases = scanNonCharBases(data, refs, lastChar.start + 180, width, mapH, ownerSet);
     } catch {}
-    const prevObjs = new Map(
-      ((meta.previous && meta.previous.objects) || []).map((o) => [o.id, o]),
+    const prevObjs: Map<any, any> = new Map(
+      (((meta.previous && meta.previous.objects) || []) as any[]).map((o: any) => [o.id, o]),
     );
     for (let oi = 0; oi < refs.length; oi++) {
       const obj = objects[oi];
@@ -2547,7 +2546,7 @@ function decodeV70Core(data, meta: Record<string, any> = {}) {
       }
     }
   }
-  const world = {
+  const world: Record<string, any> = {
     decoded: true,
     format: 'v70.877-full',
     tick: Number.isInteger(meta.tick) ? meta.tick : null,

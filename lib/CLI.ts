@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -82,7 +81,7 @@ function makeLogger({ json = false, quiet = false } = {}) {
     failure(error) {
       if (!json) throw error;
       const safe = toJSON(error);
-      const body = { ok: false, error: { message: error.message } };
+      const body: Record<string, any> = { ok: false, error: { message: error.message } };
       if (error.code) body.error.code = error.code;
       body.error.kind = error.kind || safe.kind;
       body.error.retryable = error.retryable === undefined ? safe.retryable : error.retryable === true;
@@ -579,7 +578,7 @@ async function maybeConnectBind(client, options: Record<string, any> = {}, deps:
     const result = await Connect.bind(bindToken, { token: bearer, game: options.game });
     return { ok: true, status: result.status, data: redactConnect(result.data) };
   } catch (error) {
-    const skipped = { skipped: true, reason: (error && error.code) || 'error' };
+    const skipped: Record<string, any> = { skipped: true, reason: (error && error.code) || 'error' };
     if (Number.isFinite(error && error.status)) skipped.status = error.status;
     if (error && error.message) skipped.message = error.message;
     return skipped;
@@ -1024,7 +1023,7 @@ async function run(argv, flags, logger) {
     explicitLicense && explicitLicense.kind === 'dir'
       ? { ...options, licensePool: true, licensePoolPath: explicitLicense.path }
       : options;
-  const exactLicence = explicitLicense && explicitLicense.kind !== 'dir' ? explicitLicense : null;
+  const exactLicence: any = explicitLicense && explicitLicense.kind !== 'dir' ? explicitLicense : null;
   const poolEnabled = !exactLicence && licensePoolEnabled(runOptions, clientConfig);
   const poolState = { enabled: poolEnabled, lease: null, cfg: null, explicit: explicitLicense };
   if (poolEnabled) await preparePoolLease(runOptions, clientConfig, accountPath, poolState);
@@ -1092,7 +1091,7 @@ async function run(argv, flags, logger) {
       makeClient,
     });
     const result = await Actions.execute(client, command, options);
-    let report = result;
+    let report: any = result;
     if (connectBindRequested(flags, command) && result && typeof result === 'object') {
       const connectBind = await maybeConnectBind(client, options);
       report = { ...result, connectBind };
