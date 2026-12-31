@@ -5,6 +5,21 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Обновлено
+- **Wildcat-скрипт вендорен** (`lib/resp/script.bin`, `lib/resp/asset.js`):
+  `script.bin` обновлён с `7f079345…` (607 funcs / 1865 atoms / root 606) до
+  `0a2a3702…` (610 funcs / 1875 atoms / root 609) с пересобранным AOT
+  (599 compiled, 11 unsupported → VM-fallback; `fastSource` отброшен, т.к.
+  изменились hand-fids и root closure) и исходным raw-контейнером. Добавлены
+  `executeCode`-раннер/native send/валидатор+диспетчер, атомы
+  `scope/executeCode/code/send/bindings/libg/libc/challenge`; `20108` использует
+  `executeCode` и отвечает через `10321`, hello `features` содержит `challenge`.
+  Контрольный `resp` не изменился (`fe332084…`). `script-check` теперь
+  `status: ok` / `changed: false`. `encodeAssetBuffer` больше не дублирует
+  `sourceHash` внутри `data`. Подробности — `docs/SCRIPT-CHECK-2026-12-31.md`.
+
 ## [0.6.0] — 2026-12-31
 
 ### Добавлено

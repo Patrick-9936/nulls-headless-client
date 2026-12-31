@@ -23,9 +23,9 @@ test('container parser reproduces the vendored script data', () => {
   const { parseContainer } = require('../lib/resp/container');
   const asset = loadAsset();
   const parsed = parseContainer(asset.raw, { builtin: asset.data.builtin, opc: asset.data.opc });
-  assert.equal(parsed.atoms.length, 1865);
-  assert.equal(parsed.funcs.length, 607);
-  assert.equal(parsed.root, 606);
+  assert.equal(parsed.atoms.length, 1875);
+  assert.equal(parsed.funcs.length, 610);
+  assert.equal(parsed.root, 609);
   assert.equal(parsed.module, '/bs-new-epoch.js');
   assert.deepStrictEqual(parsed, asset.data);
 });
@@ -88,7 +88,7 @@ test('script-check reports unchanged live shape and changed script writes script
     assert.ok(changed.instructions.some((line) => line.includes('resp-rebuild')));
     const saved = JSON.parse(fs.readFileSync(path.join(root, 'lib/resp/script.new.json'), 'utf8'));
     assert.equal(saved.sourceHash, changedHash);
-    assert.equal(saved.funcs.length, 607);
+    assert.equal(saved.funcs.length, 610);
     const diffFile = JSON.parse(fs.readFileSync(path.join(root, 'lib/resp/script.diff.json'), 'utf8'));
     assert.equal(diffFile.vendoredHash, asset.sourceHash);
     assert.equal(diffFile.fetchedHash, changedHash);
