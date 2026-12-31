@@ -5,6 +5,10 @@ const D = require('../lib/Decode');
 const A = require('../lib/Actions');
 const HomeRegion = require('../lib/HomeRegion');
 const Args = require('../lib/Args');
+const Client = require('../lib/Client');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 // HomeData: u32 2, код страны, u32 длина, хост. Вокруг — мусор, как в живом пакете.
 function home(country, host = 'nulls.gg', prefix = Buffer.from([0x00, 0x00, 0x02, 0x00])) {
@@ -193,6 +197,95 @@ test('CLI --no-verify и --verify разбираются как булевы ф�
   assert.equal(Args.parse(['--region', 'KZ', '--no-verify']).options.verify, false);
   assert.equal(Args.parse(['--region', 'KZ', '--verify']).options.verify, true);
   assert.equal(Args.parse(['--region', 'KZ']).options.verify, undefined);
+  assert.equal(Args.parse(['--region', 'TR', '--no-verify-region']).options.verifyRegion, false);
+  assert.equal(Args.parse(['--all-regions']).options.allRegions, true);
+  assert.equal(Args.parse(['--club-any-region']).options.clubAnyRegion, true);
+});
+
+test('set-region alias принимает --country/--lang и сообщает regionChanged/languageChanged', async () => {
+  const client = fakeClient({ homeData: home('RU'), afterReconnect: home('KZ') });
+  Object.assign(client.account, { lang: 'ru', locale: 'ru-RU', preferredLanguage: 'ru' });
+  client.language = 'ru';
+  client.config = { locale: 'ru-RU', preferredLanguage: 'ru' };
+  const result = await A.execute(client, 'set-region', { country: 'Kazakhstan', lang: 'tr' });
+  assert.equal(result.command, 'set-region');
+  assert.equal(result.previousCountry, 'RU');
+  assert.equal(result.regionChanged, true);
+  assert.equal(result.country, 'KZ');
+  assert.deepEqual(result.region, { class: 14, index: 125 });
+  assert.equal(result.language, 'tr');
+  assert.equal(result.locale, 'tr-TR');
+  assert.equal(result.languageChanged, true);
+  assert.equal(client.account.lang, 'tr');
+  assert.equal(client.account.locale, 'tr-TR');
+  assert.equal(client.account.preferredLanguage, 'tr');
+  assert.equal(client.config.locale, 'tr-TR');
+  assert.equal(client.config.preferredLanguage, 'tr');
+  assert.equal(client.language, 'tr');
+  assert.equal(client.saved, 2);
+  assert.equal(client.calls[0].args.region.index, 125);
+});
+
+test('account-lang/set-lang сохраняют язык, переподключаются и уважают --no-verify', async () => {
+  const client = fakeClient();
+  Object.assign(client.account, { lang: 'ru', locale: 'ru-RU', preferredLanguage: 'ru' });
+  client.language = 'ru';
+  client.config = { locale: 'ru-RU', preferredLanguage: 'ru' };
+  const result = await A.execute(client, 'set-lang', { lang: 'tr' });
+  assert.equal(result.command, 'set-lang');
+  assert.equal(result.languageChanged, true);
+  assert.equal(result.previousLanguage, 'ru');
+  assert.equal(result.language, 'tr');
+  assert.equal(result.locale, 'tr-TR');
+  assert.equal(result.preferredLanguage, 'tr');
+  assert.equal(result.reconnected, true);
+  assert.deepEqual(
+    client.calls.map((c) => c.type),
+    ['save', 'reconnect'],
+  );
+  assert.equal(client.account.lang, 'tr');
+  assert.equal(client.config.locale, 'tr-TR');
+  assert.equal(result.account.lang, 'tr');
+
+  const skipped = fakeClient();
+  Object.assign(skipped.account, { lang: 'ru', locale: 'ru-RU', preferredLanguage: 'ru' });
+  skipped.language = 'ru';
+  skipped.config = { locale: 'ru-RU', preferredLanguage: 'ru' };
+  const value = await A.execute(skipped, 'account-lang', { lang: 'en', verify: false });
+  assert.deepEqual(
+    skipped.calls.map((c) => c.type),
+    ['save'],
+  );
+  assert.equal(value.reconnected, false);
+  assert.equal(value.language, 'en');
+  assert.match(value.note, /--no-verify/);
+  await assert.rejects(() => A.execute(fakeClient(), 'account-lang', {}), /Укажите язык/);
+  await assert.rejects(() => A.execute(fakeClient(), 'account-lang', { lang: 'zz' }), /Неизвестный язык/);
+});
+
+test('Client сохраняет явный --lang в аккаунт и использует его при следующем входе', () => {
+  const root = path.resolve(__dirname, '..');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nulls-account-lang-'));
+  try {
+    const file = path.join(dir, 'account.json');
+    fs.writeFileSync(file, JSON.stringify({ hi: 0, lo: 1, name: 'Bot' }));
+    const client = new Client({ root, account: file, lang: 'tr', persistLanguage: true, config: { uiLanguage: 'en' } });
+    assert.equal(client.language, 'tr');
+    assert.equal(client.config.locale, 'tr-TR');
+    assert.equal(client.config.preferredLanguage, 'tr');
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(saved.lang, 'tr');
+    assert.equal(saved.locale, 'tr-TR');
+    assert.equal(saved.preferredLanguage, 'tr');
+    const again = new Client({ root, account: file, config: { uiLanguage: 'en' } });
+    assert.equal(again.language, 'tr');
+    assert.equal(again.config.locale, 'tr-TR');
+    const noPersist = new Client({ root, account: path.join(dir, 'other.json'), lang: 'tr', config: {} });
+    assert.equal(noPersist.config.locale, 'tr-TR');
+    assert.equal(fs.existsSync(path.join(dir, 'other.json')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('create-club по умолчанию берёт страну аккаунта, а не KZ', async () => {

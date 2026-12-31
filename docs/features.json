@@ -19,6 +19,21 @@
       "experimental": false
     },
     {
+      "command": "set-region",
+      "status": "live-verified",
+      "experimental": false
+    },
+    {
+      "command": "account-lang",
+      "status": "live-verified",
+      "experimental": false
+    },
+    {
+      "command": "set-lang",
+      "status": "live-verified",
+      "experimental": false
+    },
+    {
       "command": "accept-friend",
       "status": "live-verified",
       "experimental": false
@@ -343,6 +358,8 @@
     "team-request": "Outgoing request/cancellation verified by owner in same fleet; otherwise unconfirmed",
     "team-invite": "Friends and clubmate routes tested; same-fleet recipient delivery awaited",
     "account-region": "24178 code 0 + matching 14:N; Home country verified after reconnect (LoginOk.countryCode is IP-based)",
+    "set-region": "Alias of account-region: --region/--country + optional --lang; persists country/region/lang and verifies Home",
+    "account-lang": "Persists account.lang/locale/preferredLanguage, reconnects with new Login locale unless --no-verify; alias set-lang",
     "team-event": "Current server event IDs required; no complete Home event catalogue",
     "team-bot": "Friendly lobby only",
     "team-status": "Numeric member status in 24124; labels not inferred",

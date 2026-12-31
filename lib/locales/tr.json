@@ -281,5 +281,9 @@
   "watch.commands": "komut hataları: {count}",
   "watch.commandsEmpty": "komut hatası yok",
   "watch.age.seconds": "{value} sn",
-  "watch.age.minutes": "{value} dk"
+  "watch.age.minutes": "{value} dk",
+  "tui.field.lang": "dil (tr, ru, en, ...)",
+  "tui.action.set-region": "hesap bölgesini değiştir",
+  "tui.action.account-lang": "hesap dili",
+  "tui.action.set-lang": "hesap dilini değiştir"
 }

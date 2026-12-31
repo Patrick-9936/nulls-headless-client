@@ -281,5 +281,9 @@
   "watch.commands": "命令错误：{count}",
   "watch.commandsEmpty": "没有命令错误",
   "watch.age.seconds": "{value} 秒",
-  "watch.age.minutes": "{value} 分钟"
+  "watch.age.minutes": "{value} 分钟",
+  "tui.field.lang": "语言 (tr, ru, en, ...)",
+  "tui.action.set-region": "更改账号区域",
+  "tui.action.account-lang": "账号语言",
+  "tui.action.set-lang": "更改账号语言"
 }

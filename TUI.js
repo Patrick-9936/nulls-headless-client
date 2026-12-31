@@ -58,6 +58,9 @@ const decision = [
 ];
 const commands = {
   'account-region': ['tui.action.account-region', [['region', 'tui.field.region', 'regions', undefined, true]]],
+  'set-region': ['tui.action.set-region', [['region', 'tui.field.region', 'regions', undefined, true]]],
+  'account-lang': ['tui.action.account-lang', [['lang', 'tui.field.lang', 'text', undefined, true]]],
+  'set-lang': ['tui.action.set-lang', [['lang', 'tui.field.lang', 'text', undefined, true]]],
   friend: ['tui.action.friend', [tag]],
   'accept-friend': ['tui.action.accept-friend', [tag]],
   'decline-friend': ['tui.action.decline-friend', [tag]],
@@ -254,6 +257,9 @@ const groups = [
       'decline-friend',
       'remove-friend',
       'account-region',
+      'set-region',
+      'account-lang',
+      'set-lang',
       'player-status',
     ],
   ],

@@ -277,6 +277,96 @@ test('club join sends a request without join-club when verified club-info says n
   assert.ok(!actions.calls.some((c) => c.command === 'join-club'));
 });
 
+test('club join skips foreign country/language recommendations unless club-any-region', async () => {
+  const infos = {
+    '#RU': { tag: '#RU', name: 'Братаны', type: 1, secondaryName: 'RU', memberCount: 5, requiredTrophies: 0 },
+    '#TRRU': { tag: '#TRRU', name: 'Русский клуб', type: 1, secondaryName: 'TR', memberCount: 4, requiredTrophies: 0 },
+    '#TRTR': { tag: '#TRTR', name: 'Aslanlar Kulübü', type: 1, secondaryName: 'TR', memberCount: 5, requiredTrophies: 0 },
+  };
+  const client = fakeClient({
+    account: { hi: 0, lo: 1001, name: 'TRBot', country: 'TR', lang: 'tr' },
+    homeRegion: { country: 'TR', host: 'nulls.gg' },
+    language: 'tr',
+  });
+  const actions = fakeActions({
+    'club-recommendations': () => ({
+      clubs: [
+        { tag: '#RU', name: 'Братаны', type: 1, memberCount: 5 },
+        { tag: '#TRRU', name: 'Русский клуб', type: 1, memberCount: 4 },
+        { tag: '#TRTR', name: 'Aslanlar Kulübü', type: 1, memberCount: 5 },
+      ],
+    }),
+    'club-info': (c, args) => ({ confirmed: true, club: infos[args.clubTag] }),
+    'join-club': (c, args) => {
+      assert.equal(args.clubTag, '#TRTR');
+      c.club = { tag: args.clubTag, name: 'Aslanlar Kulübü' };
+      return { confirmed: true, club: c.club };
+    },
+  });
+  const { resident } = makeResident({ client, actions, resident: { now: () => 5_000_000 } });
+  const joined = await resident.doClubJoin();
+  assert.equal(joined.action, 'club-join');
+  assert.equal(joined.ok, true);
+  assert.equal(resident.club().tag, '#TRTR');
+  const recCall = actions.calls.find((c) => c.command === 'club-recommendations');
+  assert.equal(recCall.args.region, 'TR');
+  assert.equal(recCall.args.lang, 'tr');
+  const infoTags = actions.calls.filter((c) => c.command === 'club-info').map((c) => c.args.clubTag);
+  assert.ok(infoTags.includes('#RU'));
+  assert.ok(infoTags.includes('#TRRU'));
+  assert.ok(!actions.calls.some((c) => c.command === 'join-club' && c.args.clubTag !== '#TRTR'));
+
+  const foreignClient = fakeClient({
+    account: { hi: 0, lo: 1001, name: 'TRBot', country: 'TR', lang: 'tr' },
+    homeRegion: { country: 'TR', host: 'nulls.gg' },
+    language: 'tr',
+  });
+  const foreignActions = fakeActions({
+    'club-recommendations': () => ({ clubs: [{ tag: '#RU', name: 'Братаны', type: 1, memberCount: 5 }] }),
+    'club-info': () => ({ confirmed: true, club: infos['#RU'] }),
+    'join-club': (c, args) => {
+      c.club = { tag: args.clubTag, name: 'Братаны' };
+      return { confirmed: true, club: c.club };
+    },
+  });
+  const { resident: allowed } = makeResident({
+    client: foreignClient,
+    actions: foreignActions,
+    resident: { now: () => 5_000_000, clubAnyRegion: true },
+  });
+  const foreignJoined = await allowed.doClubJoin();
+  assert.equal(foreignJoined.ok, true);
+  assert.equal(allowed.club().tag, '#RU');
+  const foreignRec = foreignActions.calls.find((c) => c.command === 'club-recommendations');
+  assert.equal(foreignRec.args.allRegions, true);
+});
+
+test('club join trusts preverified recommendations metadata and skips foreign ones', async () => {
+  const client = fakeClient({
+    account: { hi: 0, lo: 1001, name: 'TRBot', country: 'TR', lang: 'tr' },
+    homeRegion: { country: 'TR', host: 'nulls.gg' },
+    language: 'tr',
+  });
+  const actions = fakeActions({
+    'club-recommendations': () => ({
+      clubs: [
+        { tag: '#FOREIGN', name: 'Братаны', country: 'RU', language: 'ru', verified: true, verifiedType: 1 },
+        { tag: '#TRGOOD', name: 'Aslanlar Kulübü', country: 'TR', language: 'tr', verified: true, verifiedType: 1 },
+      ],
+    }),
+    'join-club': (c, args) => {
+      assert.equal(args.clubTag, '#TRGOOD');
+      c.club = { tag: args.clubTag };
+      return { confirmed: true };
+    },
+  });
+  const { resident } = makeResident({ client, actions, resident: { now: () => 5_000_000 } });
+  const result = await resident.doClubJoin();
+  assert.equal(result.ok, true);
+  assert.equal(resident.club().tag, '#TRGOOD');
+  assert.ok(!actions.calls.some((c) => c.command === 'club-info'));
+});
+
 test('clubMembers reads members from the club-info result wrapper', async () => {
   const client = fakeClient({ club: { tag: '#CLUB', name: 'Club' } });
   const actions = fakeActions({

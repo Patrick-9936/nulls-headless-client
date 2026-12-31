@@ -51,6 +51,8 @@
 - `team` — как в файле (объект или `null`).
 - `hasToken` — есть ли `passToken`; `bindToken` — есть ли `bindToken`. **Значения токенов в реестр не попадают.**
 - `updatedAt`/`size` — mtime и размер файла аккаунта.
+
+В самом файле аккаунта, помимо токенов/ID, хранятся настройки бота: `country` (код страны из Home), `region` (`{class:14,index}`), `countryVerified` и язык — `lang` (например `tr`), `locale` (`tr-TR`), `preferredLanguage` (`tr`). Их ставят `create-account --region XX --lang tr`, `account-region`/`set-region --region XX --lang tr` и `account-lang`/`set-lang --lang tr`; `Client` использует `lang`/`locale` при следующем входе. В реестр `accounts/index.json` эти поля не копируются.
 - битый JSON даёт запись с дополнительным полем `error`; скан при этом не прерывается.
 
 Сортировка: по `index`, записи без индекса — в конце, затем по имени файла.

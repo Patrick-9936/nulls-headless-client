@@ -8,9 +8,12 @@
 
 | Команда | Параметры / результат |
 |---|---|
-| create-account | `--name 'Бот' [--region KZ] --account accounts/new.json --once`; отдельный новый файл, регион применяется после входа и сохраняется в аккаунт (`country`, `region`, `countryVerified`) |
-| login | повторный вход, без `--once` удерживает сессию |
-| account-region | `--region US` / `KZ` / `Kazakhstan` / `125` / `14:125` `[--no-verify]`; 12998 → 24178/0, затем сверка страны в Home; страна/регион сохраняются в файл аккаунта |
+| create-account | `--name 'Бот' [--region KZ] [--lang tr] --account accounts/new.json --once`; отдельный новый файл, регион и язык применяются после входа и сохраняются в аккаунт (`country`, `region`, `countryVerified`, `lang`, `locale`, `preferredLanguage`) |
+| login | повторный вход, без `--once` удерживает сессию; `--lang tr` меняет язык аккаунта на этот и последующие входы; `--region KZ` применяет регион |
+| account-region | `--region US` / `--country KZ` / `Kazakhstan` / `125` / `14:125` `[--lang tr]` `[--no-verify]`; 12998 → 24178/0, затем сверка страны в Home; страна/регион/язык сохраняются в файл аккаунта; алиас — `set-region` |
+| set-region | алиас `account-region`; можно позиционно: `set-region KZ` или `--country Turkey --lang tr` |
+| account-lang | `--lang tr` / `--lang tr-TR` / позиционно `account-lang tr`; сохраняет `lang`/`locale`/`preferredLanguage`, переподключается с новым Login locale для применения в текущей сессии (`--no-verify` — только сохранить); алиас — `set-lang` |
+| set-lang | алиас `account-lang` |
 | account-info | публичный тег, имя, сохранённый клуб без токена |
 | friend | `--tag '#TAG'`; отправить заявку по игровому тегу |
 | accept-friend | `--tag '#TAG'`; проверяет relationship=4 |
@@ -27,19 +30,26 @@
 
 Подробности Brawl TV: [BRAWL_TV.md](BRAWL_TV.md). Для `spectate` есть флаг `--brawl-tv`; старое имя `--after-death` сохранено для совместимости.
 
-### Регион аккаунта
+### Регион и язык аккаунта
 
 ```sh
-node Program.js account-region --account accounts/bot-1.json --region KZ --once
-node Program.js account-region --account accounts/bot-1.json --region 14:249 --no-verify
+node Program.js create-account --account accounts/tr-bot.json --name 'TRBot' --region TR --lang tr --once
+node Program.js account-region --account accounts/bot-1.json --region KZ --lang ru --once
+node Program.js set-region --account accounts/bot-1.json --country Turkey --lang tr --once
+node Program.js account-lang --account accounts/bot-1.json --lang tr --once
 node Program.js create-account --account accounts/new.json --name 'Бот' --region KE --once
 ```
 
-`--region` принимает код страны (`KZ`, `KE`, `TR`), `DisplayName` (`Kazakhstan`), индекс (`125`) или ссылку `14:N` (`14:239`). Неизвестное значение даёт ошибку со списком стран; каталог — `node Program.js regions`.
+`--region` и `--country` равнозначны и принимают код страны (`KZ`, `KE`, `TR`), `DisplayName` (`Kazakhstan`, `Turkey`), индекс (`125`) или ссылку `14:N` (`14:239`). Неизвестное значение даёт ошибку со списком стран; каталог — `node Program.js regions`. Позиционная форма `set-region KZ` тоже работает.
 
-Пакет 12998 несёт только `DataReference` класса 14: VInt класс + VInt индекс. Ответ 24178 — VInt код + `DataReference`. После кода 0 и совпавшей ссылки клиент перезапрашивает Home и сверяет страну: в ответе `countryVerified` и `homeCountry`; в файл аккаунта пишутся `country`, `region` и `countryVerified`. `--no-verify` отключает сверку; `--verify` заставляет переподключиться даже постоянного бота fleet (по умолчанию fleet не переподключается, чтобы не обрывать сессию). Код отказа сервера попадает в текст ошибки. Live: `create-account --region TR` → 24178 `14:239`/0, Home `TR`, `countryVerified:true`; `account-region --region KZ` → Home `KZ`.
+`--lang` задаёт язык бота/аккаунта: короткий код (`tr`, `ru`, `en`, `zh`, `kk`, `uk`, `de`, `fr`, `es`, `pt`, `az`, `uz`, `ky`, `tg`, `ar`, `id`, `ja`, `ko`, … — полный список в `lib/AccountLanguage.js`) или тег локали (`tr-TR`, `ru_RU`). Язык сохраняется в файл аккаунта как `lang`, `locale` и `preferredLanguage`; при следующем входе `Client` берёт его из аккаунта (явный `--lang` важнее сохранённого). В legacy-раскладке Login на провод уходит `locale` (`tr-TR`), в modern — `preferredLanguage`; отдельного пакета смены языка нет — язык применяется при Login/переподключении. Если у языка есть каталог интерфейса (`ru`, `en`, `tr`, `zh`), он же становится языком CLI/TUI; для остальных (`kk`, `uk`, …) интерфейс остаётся на прежнем языке, а бот получает свой `locale`.
+`account-lang` (алиас `set-lang`) сохраняет язык и, если клиент уже онлайн, переподключается, чтобы новый Login locale сразу ушёл на сервер; `--no-verify` только сохраняет файл. При запуске CLI с `--lang` новый язык уже уходит в первом Login, поэтому `account-lang` возвращает `note: "Язык уже применён..."` и не делает лишний reconnect.
 
-`LoginOk.countryCode` — страна по IP: после смены региона она остаётся прежней (в живой проверке `RU`). Ориентироваться на неё нельзя; фактическая страна аккаунта — в HomeData рядом с хостом региона. `create-account --region` применяет и проверяет регион сам, уже после подтверждения ника и Home.
+Пакет 12998 (`account-region`) несёт только `DataReference` класса 14: VInt класс + VInt индекс. Ответ 24178 — VInt код + `DataReference`. После кода 0 и совпавшей ссылки клиент перезапрашивает Home и сверяет страну: в ответе `countryVerified` и `homeCountry`; в файл аккаунта пишутся `country`, `region`, `countryVerified`, а при `--lang` — ещё `lang`, `locale`, `preferredLanguage`. В ответе также `regionChanged`, `previousCountry`, `language`, `locale`, `languageChanged`. `--no-verify` отключает сверку; `--verify` заставляет переподключиться даже постоянного бота fleet (по умолчанию fleet не переподключается, чтобы не обрывать сессию). Код отказа сервера попадает в текст ошибки. Неизвестный язык даёт ошибку со списком кодов.
+
+`LoginOk.countryCode` — страна по IP: после смены региона она остаётся прежней (в живой проверке `RU`). Ориентироваться на неё нельзя; фактическая страна аккаунта — в HomeData рядом с хостом региона. Язык сервер в Home не эхо-кает — подтверждение это успешный онлайн-вход с новым `locale` и сохранённые поля аккаунта. `create-account --region/--lang` и `login --region/--lang` применяют и проверяют значения сами после подтверждения ника/Home; `play --region` также применяет регион после входа.
+
+Живая проверка v70.877 (31.12.2026, временные гости): `create-account --region TR --lang tr` → 24178 `14:239`/0, Home `TR`, `countryVerified:true`, `lang:"tr"`; `create-account --region KZ --lang ru` → Home `KZ`, `locale:"ru-RU"`; `account-region --region KZ --lang ru` на TR-аккаунте → `previousCountry:"TR"`, `regionChanged:true`, Home `KZ`, `language:"ru"`, в файле `country:"KZ"`, `region:14:125`, `lang:"ru"`; `set-region --country Turkey --lang tr` → обратно Home `TR`, `regionChanged:true`; `account-lang --lang ru` → `language:"ru"`, `locale:"ru-RU"`, аккаунт сохранён.
 
 ## Клуб
 
@@ -58,14 +68,14 @@ node Program.js create-account --account accounts/new.json --name 'Бот' --reg
 | club-answer | `--tag "#TAG" --accept=true\|false` или `--entry-id hi:lo` |
 | club-description | `--description 'Текст'` |
 | club-trophies | `--required-trophies 10000`; произвольные значения сервер может нормализовать |
-| club-settings | `--description TEXT --type 1 --required-trophies 0 --family-friendly false [--region TR|14:239|239]`; type: 1 открытый, 2 по приглашению, 3 закрытый |
+| club-settings | `--description TEXT --type 1 --required-trophies 0 --family-friendly false [--region TR|--country TR|14:239|239]`; type: 1 открытый, 2 по приглашению, 3 закрытый |
 | club-promote / club-demote | `--tag '#TAG'`; порядок member → senior → vice → president |
 | club-role | `--tag '#TAG' --role member|senior|vice|president`; президентство требует явного выбора |
 | club-kick | `--tag '#TAG' [--text 'Причина']` |
 
 Изменения требуют полномочий аккаунта. Настройки сначала читаются, остальные поля сохраняются. Порог 0 и 10000 проверен; 200 сервер не применил. `--badge 8:N` и `--region` (код страны `TR`/`KZ`/`KE`, `DisplayName`, индекс или `14:N`) проверяются по свежему ответу 24301; каталоги: `club-badges` и `regions`. При изменении других полей прочитанная страна клуба сохраняется.
 
-Сервер клуба хранит регион в `24301/24399` как `secondaryName` (код страны, например `TR`/`KZ`), а `region` DataReference обычно пустой (`null`); клиент сверяет оба поля. Live: `create-club --region TR` → `24301 secondaryName:"TR"`, `regionVerified:true`; `club-settings --region KZ` → `24316`/`24301 secondaryName:"KZ"`, `regionApplied:true`. Если сервер всё же не отразил запрошенный регион, `club-settings` возвращает `confirmed:true, regionApplied:false` и `warning` с советом задать регион при создании клуба.
+Сервер клуба хранит регион в `24301/24399` как `secondaryName` (код страны, например `TR`/`KZ`), а `region` DataReference обычно пустой (`null`); клиент сверяет оба поля. Регион клуба задаётся при создании (`create-club --region TR`; по умолчанию страна аккаунта) и на живом v70.877 меняется через `club-settings --region/--country` (`14316` → `24316`/свежий `24301 secondaryName:"KZ"`, `regionApplied:true`). Если конкретный сервер/клуб регион не меняет, `club-settings` не врёт: возвращает `confirmed:true, regionApplied:false` и `warning` — тогда регион нужно задавать при создании клуба (`create-club --region KZ`); уже созданный клуб с неподтверждённой сменой региона клиент пересоздать/перенести автоматически не может (это отдельные серверные операции).
 
 ## Лобби, карта и подбор
 
@@ -274,11 +284,18 @@ npm run license:pool:fetch
 
 ```sh
 node Program.js club-recommendations --account accounts/bot-1.json --once
+node Program.js club-recommendations --account accounts/bot-1.json --once --region TR --lang tr
+node Program.js club-recommendations --account accounts/bot-1.json --once --all-regions
+node Program.js club-recommendations --account accounts/bot-1.json --once --no-verify-region
 ```
 
-Возвращает clubs: тег, название, эмблему, регион, тип, число участников, трофеи и порог входа. Запрос 14303 version 9 с VInt(0), ответ 24304. Порядок списка задаёт сервер; пустой список допустим. Наличие клуба в списке не подтверждает возможность вступления: используйте join-club отдельно. Проверка выполняется по новому ответу сервера.
+Запрос 14303 version 9 с `VInt(0)`, ответ 24304 (до 50 клубов). В libg v70.877 (`encoder 0x10518c8`, `decoder 0x10518f4`, `typeGetter 0x1051924`, version 9) у 14303 ровно одно поле — VInt в `+0x90`, конструктор `0x1051934` обнуляет его; поля региона/страны/языка в запросе нет. В 24304 `region` всегда `null`, `secondaryName` пустой, а `type` у всех `1` (не настоящий join-тип); реальная страна клуба есть только в ответе `club-info` (14302 v11 → 24301) в `secondaryName` (`RU`/`TR`/`KZ`/…), язык — только в названии/описании клуба. Поэтому серверный фильтр по региону невозможен, и фильтрация выполняется клиентом.
 
-Проверено 9 октября и повторно 31 декабря 2026 на живом v70.877: получены 50 рекомендаций, раскладка записи 24304 не изменилась (id, название, эмблема, type, memberCount, trophies, requiredTrophies, region, secondaryName, extra-поля, сезон/лига). Регион в 24304 по-прежнему `null`, а поле `type` не является настоящим join-типом: у всех записей `1`, тогда как `club-info` (14302 v11 → 24301) для клуба по заявкам возвращает `type: 2`. Для реального типа, описания, состава и региона используйте `club-info`; `join-club` при отказе сервера получает 24333 с кодом (например 43) и сразу завершается ошибкой `kind: "server"`, `details.serverCode`.
+По умолчанию действие берёт страну аккаунта (`Home`/`account.country`) и его язык (`account.lang` / `locale`, иначе язык по умолчанию для страны), проверяет каждый клуб через `club-info` (параллельно до 4 запросов, таймаут 8 с; при 50 клубах это один пакет 14303 + до 50 пакетов 14302) и оставляет клубы своей страны и языка в порядке сервера. Проверенные страна/язык/тип кешируются на 24 ч в `.runtime/club-regions.json` (tag → country/language/type/at), поэтому повторные запуски и другие боты не дёргают 50 `club-info` заново. Клуб без подтверждённой страны при включённом фильтре отбрасывается (`unknownRegion`), клуб с известным языком, отличным от целевого, — тоже; язык `unknown` считается отдельно. `--all-regions` возвращает прежний нефильтрованный список без проверки (если вместе с `--lang` — фильтрует только по языку); `--no-verify-region` отключает проверку и фильтр с предупреждением. `--region XX`/`--country XX` показывают клубы указанной страны (язык по умолчанию — язык этой страны или `--lang`), `--lang XX` — фильтр по языку.
+
+Ответ: `clubs` (отфильтрованные, в порядке сервера; у каждого `country`, `language`, `languageSource`, `regionVerified`, `verified`, `verifiedType`), `country`, `region`, `language`, `locale`, `totalBeforeFilter`, `filteredOut`, `filteredByRegion`, `filteredByLanguage`, `verifiedCount`, `cachedCount`, `unknownRegion`, `unknownLanguage`, `counts {total, byCountry, byLanguage}`; при пустом результате — `note` с подсказкой `--all-regions`. Наличие клуба в списке не подтверждает возможность вступления: используйте join-club отдельно.
+
+Живая проверка 31.12.2026 (v70.877, временные гости TR/TR-язык и KZ/RU-язык): сервер вернул по 50 клубов, список между запросами менялся, но в обоих случаях 38 клубов были страны `RU`. TR/tr-аккаунт: по странам `RU:38, TR:1, UA:2, CN:1, BY:1, CD:1, MD:1, US:1, AS:1, FI:1, JP:1, EE:1`; по языкам `ru:46, tr:1, zh:1, el:1, unknown:1`; фильтр оставил 1 TR-клуб (`#GQ0099CVL` «test»), `filteredOut:49` (49 по региону, 0 по языку), `verifiedCount:50`; `--region RU --lang ru` дал 37 клубов, `--region KZ --lang ru` — 0. KZ/ru-аккаунт (свежий список): `RU:38, AQ:1, CN:1, IO:1, MD:1, BY:1, AO:1, CD:1, AS:1, US:1, FI:1, JP:1, EE:1`; по языкам `ru:47, zh:1, el:1, unknown:1`; фильтр KZ/ru оставил 0 (`filteredOut:50`, подсказка `--all-regions`), `--region TR --lang tr` — 0, `--region RU --lang ru` — 37. Названия клубов сервер не локализует по `locale` (русские/смешанные имена в обоих случаях); язык клуба определяется клиентом по тексту названия/описания. Во время TR-сессии пришёл новый неарифметический 20108-challenge: sandbox его обработал (10321 отправлен), запрос 14303 повторён и успешно завершён.
 
 ## Резидент (автономное поведение)
 
@@ -290,7 +307,7 @@ node Program.js resident --accounts accounts/a.json,accounts/b.json --minutes 10
 node Program.js resident --account accounts/bot-1.json --dry-run --json
 ```
 
-Флаги: `--minutes` (по умолчанию 60, `0` — до сигнала), `--min-delay`/`--max-delay` (секунды), `--seed`, `--theme ru|en|mix`, `--typo-rate`, `--leave-after`, `--event-cooldown`, `--invite-accept-rate`, `--club-tag`, `--actions chat,club,social,event,battle`, `--matchmake`, `--battle-hook FILE`, `--max-actions`. Подробности, таблица пакетов и что такое «Кандидаты дня»: [RESIDENT.md](RESIDENT.md).
+Флаги: `--minutes` (по умолчанию 60, `0` — до сигнала), `--min-delay`/`--max-delay` (секунды), `--seed`, `--theme ru|en|mix`, `--typo-rate`, `--leave-after`, `--event-cooldown`, `--invite-accept-rate`, `--club-tag`, `--club-any-region` (разрешить чужие регион/язык; по умолчанию Resident выбирает только клубы страны и языка аккаунта), `--actions chat,club,social,event,battle`, `--matchmake`, `--battle-hook FILE`, `--max-actions`. Подробности, таблица пакетов и что такое «Кандидаты дня»: [RESIDENT.md](RESIDENT.md).
 
 ## Машинный вывод и живой дашборд
 

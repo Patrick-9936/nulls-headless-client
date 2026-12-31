@@ -281,5 +281,9 @@
   "watch.commands": "ошибки команд: {count}",
   "watch.commandsEmpty": "ошибок команд нет",
   "watch.age.seconds": "{value} с",
-  "watch.age.minutes": "{value} мин"
+  "watch.age.minutes": "{value} мин",
+  "tui.field.lang": "язык (tr, ru, en, ...)",
+  "tui.action.set-region": "сменить регион аккаунта",
+  "tui.action.account-lang": "язык аккаунта",
+  "tui.action.set-lang": "сменить язык аккаунта"
 }

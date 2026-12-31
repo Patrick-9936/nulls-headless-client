@@ -1,12 +1,16 @@
 const test = require('node:test'),
   assert = require('node:assert/strict');
 const fs = require('node:fs'),
-  path = require('node:path');
+  path = require('node:path'),
+  os = require('node:os');
 const ByteStream = require('../DataStream/ByteStream'),
   Decode = require('../lib/Decode');
 const Protocol = require('../lib/Protocol'),
   Actions = require('../lib/Actions'),
-  Client = require('../lib/Client');
+  Client = require('../lib/Client'),
+  Tag = require('../utils/TagCodec'),
+  AccountLanguage = require('../lib/AccountLanguage'),
+  ClubContext = require('../lib/ClubContext');
 function response() {
   const s = new ByteStream();
   s.writeVInt(2);
@@ -151,4 +155,183 @@ test('join-club treats club response 24333 as an immediate server refusal', asyn
     },
   );
   assert.equal(client.pending.size, 0);
+});
+
+function recommendedPayload(clubs) {
+  const s = new ByteStream();
+  s.writeVInt(clubs.length);
+  for (const club of clubs) {
+    s.writeLong(0, club.lo);
+    s.writeString(club.name);
+    s.writeDataReference(8, club.badge ?? 1);
+    for (const n of [1, club.memberCount ?? 5, club.trophies ?? 1000, club.requiredTrophies ?? 0]) s.writeVInt(n);
+    s.writeDataReference(14, club.regionIndex ?? 0);
+    s.writeString(club.secondaryName || '');
+    s.writeVInt(0);
+    s.writeVInt(0);
+    s.writeBoolean(false);
+    s.writeVInt(0);
+    s.writeVInt(0);
+    s.writeVInt(0);
+  }
+  return s.getBytes();
+}
+function clubInfoPayload(club) {
+  const s = new ByteStream();
+  s.writeBoolean(true);
+  s.writeLong(0, club.lo);
+  s.writeString(club.name);
+  s.writeDataReference(8, 1);
+  for (const n of [club.type ?? 1, club.memberCount ?? 5, club.trophies ?? 1000, club.requiredTrophies ?? 0])
+    s.writeVInt(n);
+  s.writeDataReference(0, 0);
+  s.writeString(club.secondaryName || '');
+  s.writeVInt(0);
+  s.writeVInt(0);
+  s.writeBoolean(false);
+  s.writeVInt(0);
+  s.writeVInt(0);
+  s.writeVInt(0);
+  s.writeString(club.description || '');
+  s.writeVInt(0);
+  return s.getBytes();
+}
+function filterFixture({ clubs, infos, account = { hi: 0, lo: 1, name: 'Bot', country: 'TR', lang: 'tr' }, language = 'tr', root } = {}) {
+  const requests = [];
+  const client = {
+    root,
+    state: 'online',
+    account: { ...account },
+    homeRegion: account.country ? { country: account.country, host: 'nulls.gg' } : null,
+    language,
+    config: { preferredLanguage: language },
+    async request(command, args, options = {}) {
+      requests.push({ command, args });
+      if (command === 'club-recommendations') {
+        const payload = recommendedPayload(clubs);
+        if (options.check) assert.equal(options.check({ type: 24304, payload }), true);
+        return { command, confirmed: true, response: 24304 };
+      }
+      if (command === 'club-info') {
+        const tag = Tag.logicLongToTag(args.clubTag.hi, args.clubTag.lo);
+        const info = infos[tag];
+        if (!info || info.fail) throw new Error('club-info timeout');
+        const payload = clubInfoPayload(info);
+        if (options.check) assert.equal(options.check({ type: 24301, payload }), true);
+        return { command, confirmed: true, response: 24301 };
+      }
+      throw new Error(`unexpected ${command}`);
+    },
+  };
+  return { client, requests };
+}
+const filterClubs = [
+  { lo: 1001, name: 'Galatasaray Aslanları', secondaryName: 'TR', description: 'aktif klan', type: 1 },
+  { lo: 1002, name: 'Fenerbahce Klubu', secondaryName: 'TR', description: 'sohbet', type: 2 },
+  { lo: 1003, name: 'Братаны', secondaryName: 'RU', description: 'русский клуб', type: 1 },
+  { lo: 1004, name: 'Достар', secondaryName: 'KZ', description: 'клан', type: 1 },
+  { lo: 1005, name: 'Need For Speed', secondaryName: 'TR', description: 'club for speed', type: 1 },
+];
+const filterInfos = Object.fromEntries(
+  filterClubs.map((club) => [Tag.logicLongToTag(0, club.lo), club]),
+);
+
+test('account language resolves codes/tags and defaults by country', () => {
+  assert.equal(AccountLanguage.resolve('tr').locale, 'tr-TR');
+  assert.equal(AccountLanguage.resolve('TR-tr').preferredLanguage, 'tr');
+  assert.equal(AccountLanguage.resolve('Türkçe').lang, 'tr');
+  assert.equal(AccountLanguage.resolve('kk').locale, 'kk-KZ');
+  assert.equal(AccountLanguage.resolve('zz'), null);
+  assert.equal(AccountLanguage.fromAccount({ lang: 'tr' }).lang, 'tr');
+  assert.equal(AccountLanguage.fromCountry('KZ').lang, 'ru');
+  assert.equal(AccountLanguage.fromCountry('TR').lang, 'tr');
+  assert.equal(ClubContext.detectTextLanguage('Братаны'), 'ru');
+  assert.equal(ClubContext.detectTextLanguage('Galatasaray Aslanları'), 'tr');
+  assert.equal(ClubContext.detectTextLanguage('Need For Speed'), 'en');
+  assert.equal(ClubContext.detectTextLanguage('Батырлар әлемі'), 'kk');
+});
+
+test('club-recommendations filters by account country and language after club-info verification', async () => {
+  const { client, requests } = filterFixture({ clubs: filterClubs, infos: filterInfos });
+  const result = await Actions.execute(client, 'club-recommendations', { cache: false });
+  assert.equal(result.totalBeforeFilter, 5);
+  assert.equal(result.country, 'TR');
+  assert.equal(result.language, 'tr');
+  assert.equal(result.locale, 'tr-TR');
+  assert.deepEqual(result.clubs.map((c) => c.lo), [1001, 1002]);
+  assert.equal(result.filteredOut, 3);
+  assert.equal(result.filteredByRegion, 2);
+  assert.equal(result.filteredByLanguage, 1);
+  assert.equal(result.verifiedCount, 5);
+  assert.equal(result.unknownRegion, 0);
+  assert.equal(result.unknownLanguage, 0);
+  assert.equal(result.counts.byCountry.TR, 3);
+  assert.equal(result.counts.byCountry.RU, 1);
+  assert.equal(result.counts.byCountry.KZ, 1);
+  assert.equal(result.counts.byLanguage.tr, 2);
+  assert.equal(result.counts.byLanguage.en, 1);
+  assert.equal(result.counts.byLanguage.ru, 2);
+  assert.equal(result.clubs[0].country, 'TR');
+  assert.equal(result.clubs[0].language, 'tr');
+  assert.equal(result.clubs[0].verified, true);
+  assert.equal(result.clubs[0].verifiedType, 1);
+  assert.equal(result.clubs[1].verifiedType, 2);
+  assert.equal(requests.filter((r) => r.command === 'club-info').length, 5);
+  assert.ok(requests.every((r) => r.command !== 'club-recommendations' || r.args.region === undefined));
+});
+
+test('club-recommendations supports --region/--country, --lang, --all-regions and --no-verify-region', async () => {
+  const { client } = filterFixture({ clubs: filterClubs, infos: filterInfos });
+  const tr = await Actions.execute(client, 'club-recommendations', {
+    region: 'TR',
+    lang: 'tr',
+    cache: false,
+  });
+  assert.deepEqual(tr.clubs.map((c) => c.lo), [1001, 1002]);
+  assert.equal(tr.country, 'TR');
+  const kz = await Actions.execute(client, 'club-recommendations', { country: '14:125', cache: false });
+  assert.equal(kz.country, 'KZ');
+  assert.equal(kz.language, 'ru');
+  assert.deepEqual(kz.clubs.map((c) => c.lo), [1004]);
+  const kk = await Actions.execute(client, 'club-recommendations', {
+    region: 'Kazakhstan',
+    lang: 'kk',
+    cache: false,
+  });
+  assert.equal(kk.country, 'KZ');
+  assert.equal(kk.language, 'kk');
+  assert.deepEqual(kk.clubs, []);
+  assert.match(kk.note, /--all-regions/);
+  const all = await Actions.execute(client, 'club-recommendations', { allRegions: true, cache: false });
+  assert.equal(all.clubs.length, 5);
+  assert.equal(all.filteredOut, 0);
+  assert.equal(all.country, null);
+  assert.equal(all.language, null);
+  const off = await Actions.execute(client, 'club-recommendations', { verifyRegion: false, cache: false });
+  assert.equal(off.clubs.length, 5);
+  assert.equal(off.verified, false);
+  assert.match(off.warning, /отключена/);
+});
+
+test('club-recommendations counts unknown regions and caches verified country/language per tag', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nulls-rec-cache-'));
+  try {
+    const infos = { ...filterInfos, [Tag.logicLongToTag(0, 1002)]: { ...filterInfos[Tag.logicLongToTag(0, 1002)], fail: true } };
+    const { client, requests } = filterFixture({ clubs: filterClubs, infos, root });
+    const first = await Actions.execute(client, 'club-recommendations', {});
+    assert.equal(first.clubs.length, 1);
+    assert.equal(first.clubs[0].lo, 1001);
+    assert.equal(first.unknownRegion, 1);
+    assert.equal(first.verifiedCount, 4);
+    assert.equal(requests.filter((r) => r.command === 'club-info').length, 5);
+    assert.equal(fs.existsSync(path.join(root, '.runtime/club-regions.json')), true);
+    const before = requests.filter((r) => r.command === 'club-info').length;
+    const second = await Actions.execute(client, 'club-recommendations', {});
+    assert.deepEqual(second.clubs.map((c) => c.lo), [1001]);
+    assert.equal(second.cachedCount, 4);
+    assert.equal(requests.filter((r) => r.command === 'club-info').length, before + 1);
+    assert.equal(second.allRegions, undefined);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -281,5 +281,9 @@
   "watch.commands": "command errors: {count}",
   "watch.commandsEmpty": "no command errors",
   "watch.age.seconds": "{value}s",
-  "watch.age.minutes": "{value}min"
+  "watch.age.minutes": "{value}min",
+  "tui.field.lang": "language (tr, ru, en, ...)",
+  "tui.action.set-region": "change account region",
+  "tui.action.account-lang": "account language",
+  "tui.action.set-lang": "change account language"
 }

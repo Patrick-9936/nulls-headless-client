@@ -5,6 +5,66 @@
 [Semantic Versioning](https://semver.org/lang/ru/). Незавершённые изменения
 собираются в секции `Unreleased`, при выпуске она получает номер версии и дату.
 
+## [Unreleased]
+
+### Добавлено
+- **Язык бота/аккаунта и лёгкая смена региона** (`lib/AccountLanguage.js`, `lib/ClubContext.js`,
+  `lib/Client.js`, `lib/Actions.js`, `lib/CLI.js`, `lib/Args.js`, `lib/Protocol.js`, `lib/Play.js`):
+  - Язык аккаунта (`lang`/`locale`/`preferredLanguage`) сохраняется в файл аккаунта:
+    `create-account --lang tr`, `login --lang tr`, `account-region/--lang`, новый
+    `account-lang` (алиас `set-lang`) с `--lang tr|tr-TR|kk|…`; `Client` использует
+    язык аккаунта в Login (legacy `locale`, modern `preferredLanguage`) и переживает
+    переподключение. `--lang` принимает коды из `lib/AccountLanguage.js` (ru/en/tr/zh/kk/uk/…);
+    если каталога интерфейса для кода нет, CLI/TUI остаётся на прежнем языке.
+  - `account-region` теперь понимает `--country XX`, алиас `set-region`, позиционный
+    регион (`set-region KZ`) и совмещённый `--lang`; возвращает `previousCountry`,
+    `regionChanged`, `language`, `locale`, `preferredLanguage`, `languageChanged`;
+    страна/регион/язык сохраняются в аккаунт, `publicAccount` показывает `lang/locale/countryVerified`.
+  - `login --region XX` и `play --region XX/--lang XX` применяют и сохраняют настройки;
+    `set-region`/`set-lang`/`account-lang` добавлены в CLI/TUI/`docs/features.json`.
+  - `ClubContext` централизует разбор региона (`KZ`/`Kazakhstan`/`125`/`14:125`),
+    страну клуба из `24301/24399` (`secondaryName`) и языковой контекст клуба
+    (письменность/словарь названия/описания + язык страны по умолчанию).
+- **Фильтрация рекомендаций клубов по стране и языку бота** (`lib/Actions.js`, `lib/Resident.js`):
+  - `club-recommendations` по умолчанию проверяет клубы через `club-info` (14302 v11 →
+    24301, конкурентность 4, таймаут, кеш `.runtime/club-regions.json` на 24 ч) и
+    оставляет только клубы страны и языка аккаунта в порядке сервера; флаги
+    `--region/--country XX`, `--lang XX`, `--all-regions` (старый нефильтрованный
+    список), `--no-verify-region`; поля `totalBeforeFilter`, `filteredOut`,
+    `filteredByRegion`, `filteredByLanguage`, `verifiedCount`, `cachedCount`,
+    `unknownRegion`, `unknownLanguage`, `counts {byCountry, byLanguage}`, `country`,
+    `region`, `language`, `locale`, `note`; клубы обогащены `country`, `language`,
+    `languageSource`, `regionVerified`, `verified`, `verifiedType`.
+  - `Resident.doClubJoin` запрашивает рекомендации с `region`/`lang` аккаунта,
+    пропускает кандидатов с подтверждённой чужой страной/языком (или неизвестной
+    страной) и использует предпроверенные `verifiedType/country/language` из
+    отфильтрованного ответа; флаг `--club-any-region` / `resident.allowForeignClubs`
+    возвращает прежнее поведение (чужие клубы разрешены).
+  - В `libg` v70.877 у 14303 одно VInt-поле (`+0x90`, конструктор обнуляет), полей
+    региона/языка нет — серверный фильтр невозможен; 24304 отдаёт `region:null`,
+    пустой `secondaryName` и фиктивный `type:1`.
+- **Документация**: `docs/COMMANDS.md` (регион/язык, `club-recommendations`, вывод),
+  `docs/RESIDENT.md` (`--club-any-region`, фильтр), `docs/I18N.md`, `docs/ACCOUNTS.md`.
+
+### Проверка
+- Живой сервер v70.877 (31.12.2026, временные гости): `create-account --region TR --lang tr`
+  → Home TR, `countryVerified:true`, `lang:tr`; `create-account --region KZ --lang ru`
+  → Home KZ, `locale:ru-RU`; `account-region --region KZ --lang ru` на TR-аккаунте →
+  `previousCountry:TR`, `regionChanged:true`, Home KZ, `lang:ru` в файле;
+  `set-region --country Turkey --lang tr` → Home TR; `account-lang --lang ru` →
+  `lang:ru`, `locale:ru-RU`.
+- Рекомендации: TR/tr-аккаунт — из 50 клубов сервера стран `RU:38, TR:1, UA:2, CN:1,
+  BY:1, CD:1, MD:1, US:1, AS:1, FI:1, JP:1, EE:1`, языков `ru:46, tr:1, zh:1, el:1,
+  unknown:1`; фильтр оставил 1 TR-клуб (`filteredOut:49`), `--region RU --lang ru` — 37,
+  `--region KZ --lang ru` — 0. KZ/ru-аккаунт (другой список из 50) — `RU:38, AQ:1, CN:1,
+  IO:1, MD:1, BY:1, AO:1, CD:1, AS:1, US:1, FI:1, JP:1, EE:1`, языков `ru:47, zh:1, el:1,
+  unknown:1`; фильтр KZ/ru оставил 0 (`filteredOut:50`, подсказка `--all-regions`),
+  `--region RU --lang ru` — 37. Сервер список по региону/языку не фильтрует и имена не
+  локализует; новый неарифметический 20108-challenge обработан sandbox, 14303 повторён успешно.
+- Тесты: `recommended-clubs` 10/10, `resident` 18/18, `account-region` 20/20,
+  `home-region`, `club-protocol`, `social-requests`; `node --check` затронутых файлов,
+  `node tools/i18n-check.js`.
+
 ## [0.6.0] — 2026-12-31
 
 ### Исправлено
