@@ -1,0 +1,47 @@
+# Аккаунты и токены — в репозиторий не попадают
+accounts/
+account.json
+
+# Рантайм-состояние клиента
+.runtime/
+.verification/
+.updates/
+.sdk-runtime/
+.nulls-single-*/
+PacketsDumps/
+lib/resp/script.new.json
+*.lock
+*.log
+*.pid
+*.raw
+
+# Статусы и локальные конфиги инструментов
+fleet-status.json
+proxy-watch-status.json
+working-proxies.*
+proxy.json
+native-relocations.json
+native-vtables.json
+
+# Сборка релиза: zip лежит рядом с репозиторием, dist — staging для workflow
+dist/
+release-notes.md
+nulls-headless-client-*.zip*
+Nulls.js.sha256
+*.zip
+*.sha256
+*.tmp-*
+*.update-*
+
+# Зависимости и мусор окружения
+node_modules/
+__pycache__/
+*.pyc
+coverage/
+.DS_Store
+.idea/
+.vscode/
+.eslintcache
+npm-debug.log*
+
+# Nulls.js и client-license.bin закоммичены намеренно — не игнорировать.
