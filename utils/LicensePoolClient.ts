@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // LicensePoolClient — private pool of genuine 0x544e3713 licence blocks.
@@ -270,7 +269,7 @@ function readBurned(root) {
   return data.burned;
 }
 
-async function burnBlock({ root = ROOT, sha256: sha, reason = null, errorCode = null, accountKey = null } = {}) {
+async function burnBlock({ root = ROOT, sha256: sha, reason = null, errorCode = null, accountKey = null }: Record<string, any> = {}) {
   const value = String(sha || '').toLowerCase();
   if (!SHA_RE.test(value)) throw new Error('sha256 must be a 64-character hex digest');
   const paths = pathsFor(root);
@@ -459,7 +458,7 @@ function listLocal(cfg) {
   if (fs.existsSync(metaFile)) {
     const meta = readJsonFile(metaFile);
     if (meta && typeof meta === 'object' && meta.entries && typeof meta.entries === 'object') {
-      const list = Object.entries(meta.entries).map(([sha, entry]) => ({ sha256: sha, ...(entry || {}) }));
+      const list = Object.entries(meta.entries).map(([sha, entry]) => ({ sha256: sha, ...(typeof entry === 'object' && entry ? (entry as Record<string, any>) : {}) }));
       return { entries: normalizeListPayload(list), label: `local:${dir}` };
     }
   }
@@ -832,7 +831,7 @@ async function leaseBlock({
   rotate = false,
   now = Date.now(),
   fetch: fetchImpl = null,
-} = {}) {
+}: Record<string, any> = {}) {
   if (!accountPath) throw new Error('accountPath is required');
   const resolvedRoot = path.resolve(root);
   const resolvedAccount = path.resolve(accountPath);

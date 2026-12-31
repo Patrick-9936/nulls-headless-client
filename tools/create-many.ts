@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 
@@ -409,7 +408,7 @@ async function main() {
     },
   };
 
-  const report = {
+  const report: Record<string, any> = {
     startedAt: new Date().toISOString(),
     finishedAt: null,
     accountsDir,

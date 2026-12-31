@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const zlib = require('node:zlib');
 const ByteStream = require('../DataStream/ByteStream');
@@ -20,7 +19,7 @@ function id(s) {
   return { ...value, tag: Tag.logicLongToTag(value.hi, value.lo) };
 }
 function clubHeader(s) {
-  const result = { ...id(s), name: s.readString(), badge: readReference(s) };
+  const result: Record<string, any> = { ...id(s), name: s.readString(), badge: readReference(s) };
   for (const field of ['type', 'memberCount', 'trophies', 'requiredTrophies']) result[field] = s.readVInt();
   return result;
 }
@@ -120,7 +119,7 @@ function teamMapBlob(s) {
   if (length < 0 || length > 900000 || length > s.remaining())
     throw new Error(`Неверная длина данных карты: ${length}`);
   const raw = Buffer.from(s.readBytes(length));
-  const blob = { length, compressed: raw.toString('hex'), uncompressedSize: null, decoded: null };
+  const blob: Record<string, any> = { length, compressed: raw.toString('hex'), uncompressedSize: null, decoded: null };
   // v70 custom-map container: uint32 little-endian decoded size followed by a zlib stream.
   if (raw.length >= 4) {
     const declared = raw.readUInt32LE(0);
@@ -138,7 +137,7 @@ function teamMapBlob(s) {
   return blob;
 }
 function teamSettings(s) {
-  const value = { mapId: teamIdPair(s), name: s.readString(), field10: s.readVInt() };
+  const value: Record<string, any> = { mapId: teamIdPair(s), name: s.readString(), field10: s.readVInt() };
   value.references = [readReference(s), readReference(s)];
   value.mode = value.references[0];
   value.environment = value.references[1];
@@ -200,7 +199,7 @@ function teamTailV70(s, value) {
   value.extraList = Array.from({ length: count(s, 100) }, () => teamExtraEntry(s));
 }
 function teamMember(s) {
-  const value = { leader: s.readBoolean(), ...id(s), brawler: readReference(s), skin: readReference(s) };
+  const value: Record<string, any> = { leader: s.readBoolean(), ...id(s), brawler: readReference(s), skin: readReference(s) };
   value.fields = Array.from({ length: 6 }, () => s.readVInt());
   value.status = value.fields[5];
   value.ready = s.readBoolean();
@@ -219,7 +218,7 @@ function teamMember(s) {
 }
 function team(bytes) {
   const s = stream(bytes);
-  const value = { type: s.readVInt(), flag: s.readBoolean(), maxMembers: s.readVInt(), ...id(s) };
+  const value: Record<string, any> = { type: s.readVInt(), flag: s.readBoolean(), maxMembers: s.readVInt(), ...id(s) };
   value.code = require('../utils/TeamCode').encode(value.hi, value.lo);
   value.slot = s.readVInt();
   value.flags = [s.readBoolean(), s.readBoolean()];
@@ -280,7 +279,7 @@ function friends(bytes) {
   for (const flagCount of [2, 1]) {
     try {
       const s = stream(bytes);
-      const result = { version: s.readInt(), flags: Array.from({ length: flagCount }, () => s.readBoolean()) };
+      const result: Record<string, any> = { version: s.readInt(), flags: Array.from({ length: flagCount }, () => s.readBoolean()) };
       const n = s.readInt();
       if (n < -1 || n > 10000) throw new Error('Неверное число друзей');
       result.friends = Array.from({ length: Math.max(0, n) }, () => friend(s));
@@ -299,7 +298,7 @@ function friendUpdate(bytes) {
 }
 function clubOnline(bytes) {
   const s = stream(bytes),
-    result = { onlineCount: s.readVInt(), total: s.readVInt() };
+    result: Record<string, any> = { onlineCount: s.readVInt(), total: s.readVInt() };
   result.players = Array.from({ length: count(s) }, () => {
     const player = { ...id(s), status: s.readVInt(), extra: s.readVInt() };
     if (s.readBoolean()) player.details = [s.readVInt(), s.readVInt(), s.readVInt()];
@@ -311,7 +310,7 @@ function clubOnline(bytes) {
 }
 function leaderboard(bytes) {
   const s = stream(bytes);
-  const result = {
+  const result: Record<string, any> = {
     type: s.readVInt(),
     category: s.readVInt(),
     brawler: readReference(s),

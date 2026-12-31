@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const fs = require('fs'),
   path = require('path'),
@@ -33,6 +32,9 @@ function atomic(file, value) {
   fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(temp, file);
 }
+// Точка входа обёрнута в main(): в CJS-скрипте допустим return на верхнем уровне,
+// но в TS-модуле это ошибка TS1108.
+function main() {
 if (command === 'status') {
   console.log(
     JSON.stringify(
@@ -91,7 +93,7 @@ let stopping = false,
   timer = null,
   fetchController = null,
   lastResult: Record<string, any> = {},
-  active = new Set(),
+  active = new Set<any>(),
   cycleIndex = 0;
 let ownPoolSignature = null,
   refreshNotBefore = 0;
@@ -295,3 +297,6 @@ process.once('SIGTERM', stop);
 process.once('SIGINT', stop);
 process.on('SIGUSR2', requestRefresh);
 cycle();
+}
+
+main();

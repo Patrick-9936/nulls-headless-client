@@ -1,4 +1,3 @@
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 export {};
 const { AppError, codes } = require('./Errors');
 const Protocol = require('./Protocol');
@@ -179,7 +178,7 @@ async function run(client, args: Record<string, any> = {}) {
     tcpInputTimer = setInterval(sendTcpInput, 50);
   };
 
-  const finish = (reason, error) => {
+  const finish = (reason, error = undefined) => {
     if (stopReason) return;
     stopReason = reason;
     closeError = error || null;
@@ -269,7 +268,7 @@ async function run(client, args: Record<string, any> = {}) {
   }
 
   // Wait for the first of 24112 / 24105 / 24109 / 23456 (20559 is informational).
-  const first = await new Promise((resolve, reject) => {
+  const first = await new Promise<any>((resolve, reject) => {
     let settled = false;
     const cleanup = () => {
       client.off('packet', check);
@@ -314,7 +313,7 @@ async function run(client, args: Record<string, any> = {}) {
   if (!stopReason) {
     if (udpSession && udpSession.state !== 'active') {
       try {
-        await new Promise((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           const t = setTimeout(() => reject(new Error('Нет первого VisionUpdate 24109')), requestTimeout);
           const onVision = () => {
             clearTimeout(t);
@@ -340,7 +339,7 @@ async function run(client, args: Record<string, any> = {}) {
   if (!stopReason) {
     const remaining = deadline - Date.now();
     if (remaining > 0) {
-      await new Promise((resolve) => {
+      await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, remaining);
         done.then(() => {
           clearTimeout(timer);
@@ -364,7 +363,7 @@ async function run(client, args: Record<string, any> = {}) {
   } catch {}
 
   const world = VisionState.snapshot(visionState);
-  const result = {
+  const result: Record<string, any> = {
     command,
     confirmed: true,
     mode: brawlTv ? 'brawl-tv' : 'spectate',

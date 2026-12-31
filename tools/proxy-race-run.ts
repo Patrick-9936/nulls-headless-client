@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // proxy-race-run.js — race free proxies to run a single-session probe client.
@@ -13,7 +12,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 
-function arg(name, fallback) {
+function arg(name, fallback = undefined) {
   const i = process.argv.indexOf('--' + name);
   if (i < 0) return fallback;
   const v = process.argv[i + 1];
@@ -137,7 +136,7 @@ async function main() {
   log('proxies', proxies.length, 'concurrency', concurrency, 'timeout', timeoutMs, 'marker', marker);
   let rounds = 0;
   while (rounds++ < 20) {
-    const res = await runOnce(proxies);
+    const res: any = await runOnce(proxies);
     if (res.winner) {
       log('done via', res.proxy, 'code', res.code);
       process.exit(res.code || 0);

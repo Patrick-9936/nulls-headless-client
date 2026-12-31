@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 // license-pool.js — offline private pool of genuine Nulls APK licence blocks
@@ -75,7 +74,7 @@ Exit codes: 0 ok, 1 not found / pool empty / verification failed, 2 bad argument
 const nowIso = (ms) => new Date(ms).toISOString();
 
 function parseArgs(argv) {
-  const opts = { pool: process.env.NULLS_LICENSE_POOL || null, json: false, help: false };
+  const opts: Record<string, any> = { pool: process.env.NULLS_LICENSE_POOL || null, json: false, help: false };
   const valueFlags = {
     '--pool': 'pool',
     '--root': 'root',
@@ -246,7 +245,7 @@ function clearLease(entry) {
 // Expired leases return to available; a dead client must not lock a block forever.
 function reapExpired(meta, nowMs) {
   let reaped = 0;
-  for (const entry of Object.values(meta.entries)) {
+  for (const entry of (Object.values(meta.entries) as any[])) {
     if (entry.status !== 'leased' || !entry.leaseExpiresAt) continue;
     const expires = Date.parse(entry.leaseExpiresAt);
     if (!Number.isFinite(expires) || expires > nowMs) continue;
@@ -269,7 +268,7 @@ function resolveSha(meta, wanted) {
 }
 
 function sortedEntries(meta) {
-  return Object.values(meta.entries).sort((a, b) => {
+  return (Object.values(meta.entries) as any[]).sort((a, b) => {
     const t = String(a.addedAt || '').localeCompare(String(b.addedAt || ''));
     return t !== 0 ? t : a.sha.localeCompare(b.sha);
   });
@@ -277,7 +276,7 @@ function sortedEntries(meta) {
 
 // Lease order: never-leased first, then least recently leased (rotation).
 function pickLeaseEntry(meta) {
-  const available = Object.values(meta.entries).filter((entry) => entry.status === 'available');
+  const available = (Object.values(meta.entries) as any[]).filter((entry) => entry.status === 'available');
   if (!available.length) return null;
   available.sort((a, b) => {
     const la = a.lastLeasedAt || '';
@@ -487,7 +486,7 @@ function cmdMark(paths, opts, targetStatus) {
 
 function countStatuses(meta) {
   const counts = { total: 0, available: 0, leased: 0, burned: 0, revoked: 0 };
-  for (const entry of Object.values(meta.entries)) {
+  for (const entry of (Object.values(meta.entries) as any[])) {
     counts.total++;
     if (Object.prototype.hasOwnProperty.call(counts, entry.status)) counts[entry.status]++;
   }
@@ -500,7 +499,7 @@ function cmdStatus(paths) {
     const nowMs = Date.now();
     if (reapExpired(meta, nowMs)) saveMeta(paths, meta);
     const counts = countStatuses(meta);
-    const leased = Object.values(meta.entries)
+    const leased = (Object.values(meta.entries) as any[])
       .filter((entry) => entry.status === 'leased')
       .map((entry) => ({
         sha: entry.sha,
@@ -553,7 +552,7 @@ function cmdVerify(paths) {
         problems.push({ sha: entry.sha, problem: `invalid-layout:${error.message}` });
       }
     }
-    for (const name of [...files].sort()) problems.push({ sha: name.replace(/\.bin$/, ''), problem: 'orphan-blob' });
+    for (const name of [...(files as Set<string>)].sort()) problems.push({ sha: name.replace(/\.bin$/, ''), problem: 'orphan-blob' });
     return { ok: problems.length === 0, pool: paths.dir, checked: entries.length, problems };
   });
 }

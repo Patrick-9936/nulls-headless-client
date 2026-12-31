@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// @ts-nocheck — перенесено с JS механически; типизация модуля ещё не выполнена (см. docs/TYPESCRIPT.md)
 'use strict';
 export {};
 
@@ -232,7 +231,7 @@ async function main() {
   const worker = async () => {
     while (next < selected.length) {
       const item = selected[next++];
-      const result = await checkOne(item.file, item.name, opts, item.index);
+      const result: Record<string, any> = await checkOne(item.file, item.name, opts, item.index);
       result.sourceFile = path.basename(item.file);
       if (result.ok && opts.copyAlive) {
         const target = path.join(opts.copyAlive, `bot-${copyIndex++}.json`);
