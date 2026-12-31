@@ -1,9 +1,9 @@
 # TypeScript в Nulls headless client
 
-Статус на 2026-12-31 (раунд 3): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
+Статус на 2026-12-31 (раунд 4): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
 весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда.
-**127 файлов (≈23 000 строк) проходят полную проверку типов** без исключений;
-**45 файлов (≈26 600 строк) ещё помечены `// @ts-nocheck`** — 23 production-модуля
+**135 файлов (≈26 950 строк) проходят полную проверку типов** без исключений;
+**37 файлов (≈22 600 строк) ещё помечены `// @ts-nocheck`** — 15 production-модулей
 и 22 теста (точный список ниже).
 
 Работа ведётся в отдельной копии `~/nulls-060-ts`, ветка `typescript-migration`; основной
@@ -37,29 +37,34 @@
 | | Файлов | Строк | Примечание |
 |---|---|---|---|
 | Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 586 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
-| Без `@ts-nocheck` (проверяются `tsc`) | 127 | 22 982 | раунды 1–3: 14 → 91 → 127 файлов |
-| С `// @ts-nocheck` (типизация впереди) | 45 | 26 604 | 23 production-модуля + 22 теста |
+| Без `@ts-nocheck` (проверяются `tsc`) | 135 | 26 949 | раунды 1–4: 14 → 91 → 127 → 135 файлов |
+| С `// @ts-nocheck` (типизация впереди) | 37 | 22 635 | 15 production-модулей + 22 теста |
 
-Динамика: раунд 1 — 14 проверяемых файлов, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — **127**
-(`@ts-nocheck`: 81 → 45).
+Динамика: раунд 1 — 14 проверяемых файлов, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — 127 (45),
+раунд 4 — **135** (`@ts-nocheck`: 81 → 45 → 37).
 
-### Осталось с `@ts-nocheck` (45)
+### Осталось с `@ts-nocheck` (37)
 
-Production (23):
-- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки, оставить вендорным);
-- `Messaging/Messaging.ts` — 781 строка (диспетчер сообщений, 57 ошибок);
+Production (15):
+- `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки; остаётся вендорным);
+- `Messaging/Messaging.ts` — 781 строка (диспетчер сообщений);
 - `TUI.ts` — 943 строки;
 - `lib/`: `Actions` (1305), `BattleVision` (2653), `CLI` (1169), `Client` (1085), `Connect` (586),
-  `Decode` (376), `Protocol` (356), `ProxyPool` (614), `Resident` (1206), `Spectate` (410),
-  `VisionSpectator` (801), `resp/fast_vm_sym2` (898), `resp/script_diff` (227), `resp/script_watch` (408);
-- `utils/LicensePoolClient.ts` (1037);
-- `tools/`: `check-accounts` (301), `create-many` (684), `license-pool` (698), `proxy-race-run` (151),
-  `proxy-watch` (295, топ-левел `return` в CJS-модуле — нужна обёртка в `main()`).
+  `Protocol` (356), `ProxyPool` (614), `Resident` (1206), `VisionSpectator` (801),
+  `resp/fast_vm_sym2` (898), `resp/script_diff` (227), `resp/script_watch` (408).
 
 Тесты (22): `account-region`, `auto-update`, `battle`, `battle-codec`, `brawltv`, `brawltv-spectator`,
 `candidates`, `connect`, `connect-cli`, `errors`, `errors-integration`, `fleet`, `integration-cli`,
 `integration-login`, `license-pool`, `license-pool-client`, `license-update`, `profile-social`,
 `proxy`, `recommended-clubs`, `resident`, `tui`.
+
+Снято в раунде 4 (8 файлов, 45 → 37): `lib/Decode`, `lib/Spectate`, `utils/LicensePoolClient`,
+`tools/check-accounts`, `tools/create-many`, `tools/license-pool`, `tools/proxy-race-run`,
+`tools/proxy-watch` (верхнеуровневый код обёрнут в `function main() { ... } main();` — снят TS1108).
+Исправления: `Record<string, any>` для опций/результатов/`meta.entries`, `finish(reason, error = undefined)`,
+`new Promise<void>`/`new Promise<any>`, `Object.entries(... as any[])`, `arg(name, fallback = undefined)`.
+`tsconfig.json` не менялся: `strict: true` с ослабленными `noImplicitAny`/`strictNullChecks`/
+`useUnknownInCatchVariables`/`strictPropertyInitialization`/`strictFunctionTypes`/`noImplicitThis`.
 
 Точный список:
 
@@ -67,7 +72,7 @@ Production (23):
 cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort
 ```
 
-### Полностью проверяемые модули (без `@ts-nocheck`, 127 файлов)
+### Полностью проверяемые модули (без `@ts-nocheck`, 135 файлов)
 
 - `Program.ts` + `types/globals.d.ts`;
 - `DataStream/` (2): `ByteStream`, `Queue`;
@@ -76,19 +81,21 @@ cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto
 - `Messaging/` (15 из 16): `LogicLaserMessageFactory`, `challengeWorker`, `Messages/Client/*`
   (AddFriend, ChangeName, ClientHello, Login, ModernClientHello, ModernLogin, SetAge, StartSpectate),
   `Messages/Server/*` (HomeReady, LoginFailed, LoginOk, ServerHello, SimpleStatus);
-- `lib/` (27 из 41): `AccountLanguage`, `AccountLock`, `Accounts`, `Args`, `BattleController`,
+- `lib/` (29 из 41): `Decode`, `Spectate` добавлены; всего: `AccountLanguage`, `AccountLock`, `Accounts`, `Args`, `BattleController`,
   `BattleProtocol`, `BattleSession`, `BrawlTV`, `CandidateLoop`, `CandidateRunner`, `ClubContext`,
-  `ClubStream`, `Errors`, `Fleet`, `HomeRegion`, `i18n`, `MatchmakingGate`, `Nick`, `Play`,
+  `ClubStream`, `Decode`, `Errors`, `Fleet`, `HomeRegion`, `i18n`, `MatchmakingGate`, `Nick`, `Play`,
+  `Spectate`,
   `ProxyRotator`, `ProxySources`, `SpectateUdp`, `Store`, `VisionState`, `resp/asset`,
   `resp/container`, `resp/fast_oracle`;
-- `utils/` (14 из 16): `AutoUpdate`, `ClubProtocol`, `Debugger`, `FingerprintProbe`, `HomeAge`,
+- `utils/` (15 из 16): `LicensePoolClient` добавлен; всего: `AutoUpdate`, `ClubProtocol`, `Debugger`, `FingerprintProbe`, `HomeAge`,
   `LibgInspector`, `LicenseMint`, `LicenseUpdater`, `NullsLicense`, `Platform`, `ProxyConnect`,
   `TagCodec`, `TeamCode`, `UpdateTransport` (остался `LicensePoolClient`);
-- `tools/` (30 из 35): `accounts`, `battle-capture`, `battle-room`, `brawler-buy`, `brawler-setup`,
+- `tools/` (35 из 35 — все): `accounts`, `battle-capture`, `battle-room`, `brawler-buy`, `brawler-setup`,
   `candidates`, `club-ai`, `club-relay-test`, `connect`, `duo-bot`, `duo-race`, `fleet`, `fleet-run`,
   `i18n-check`, `license-pool-fetch`, `live-proxy-race`, `live-proxy-run`, `mint-license`,
   `practice_session`, `proxy-pool`, `proxy-run`, `proxy-validate`, `relay-probe`, `room-spam-bot`,
-  `room_session`, `test-session`, `update`, `update-license`, `warmup`, `watch`;
+  `room_session`, `test-session`, `update`, `update-license`, `warmup`, `watch`, `check-accounts`,
+  `create-many`, `license-pool`, `proxy-race-run`, `proxy-watch`;
 - `tests/` (31 из 53).
 
 ### Раунд 3 — снятие `@ts-nocheck` (19 → 45 файлов осталось)
