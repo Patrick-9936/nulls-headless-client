@@ -1,10 +1,10 @@
 # TypeScript в Nulls headless client
 
-Статус на 2026-12-31 (раунд 4): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
+Статус на 2026-12-31 (раунд 5): **все исходники — `.ts`** — 172 файла, ~49 600 строк,
 весь клиент собирается `tsc` в `dist/` (CommonJS, ES2022) и запускается оттуда.
-**135 файлов (≈26 950 строк) проходят полную проверку типов** без исключений;
-**37 файлов (≈22 600 строк) ещё помечены `// @ts-nocheck`** — 15 production-модулей
-и 22 теста (точный список ниже).
+**141 файл (≈30 840 строк) проходит полную проверку типов** без исключений;
+**31 файл (≈18 740 строк) ещё помечен `// @ts-nocheck`** — 9 production-модулей
+(включая вендорный `Crypto/NaClNative19.ts`) и 22 теста (точный список ниже).
 
 Работа ведётся в отдельной копии `~/nulls-060-ts`, ветка `typescript-migration`; основной
 `~/nulls-060` не изменялся, VPS и GitHub не трогались.
@@ -37,32 +37,30 @@
 | | Файлов | Строк | Примечание |
 |---|---|---|---|
 | Всего `.ts` (без `types/globals.d.ts`) | 172 | 49 586 | `lib/`, `Messaging/`, `Crypto/`, `utils/`, `DataStream/`, `tools/`, `tests/`, `TUI.ts`, `Program.ts` |
-| Без `@ts-nocheck` (проверяются `tsc`) | 135 | 26 949 | раунды 1–4: 14 → 91 → 127 → 135 файлов |
-| С `// @ts-nocheck` (типизация впереди) | 37 | 22 635 | 15 production-модулей + 22 теста |
+| Без `@ts-nocheck` (проверяются `tsc`) | 141 | 30 840 | раунды 1–5: 14 → 91 → 127 → 135 → 141 файлов |
+| С `// @ts-nocheck` (типизация впереди) | 31 | 18 740 | 9 production-модулей (вкл. вендорный NaClNative19) + 22 теста |
 
-Динамика: раунд 1 — 14 проверяемых файлов, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — 127 (45),
-раунд 4 — **135** (`@ts-nocheck`: 81 → 45 → 37).
+Динамика: раунд 1 — 14, раунд 2 — 91 (81 `@ts-nocheck`), раунд 3 — 127 (45), раунд 4 — 135 (37),
+раунд 5 — **141** (`@ts-nocheck`: 81 → 45 → 37 → 31).
 
-### Осталось с `@ts-nocheck` (37)
+### Осталось с `@ts-nocheck` (31)
 
-Production (15):
+Production (9):
 - `Crypto/NaClNative19.ts` — вендорный порт TweetNaCl (1303 строки; остаётся вендорным);
-- `Messaging/Messaging.ts` — 781 строка (диспетчер сообщений);
-- `TUI.ts` — 943 строки;
-- `lib/`: `Actions` (1305), `BattleVision` (2653), `CLI` (1169), `Client` (1085), `Connect` (586),
-  `Protocol` (356), `ProxyPool` (614), `Resident` (1206), `VisionSpectator` (801),
-  `resp/fast_vm_sym2` (898), `resp/script_diff` (227), `resp/script_watch` (408).
+- `lib/`: `Actions` (1305), `BattleVision` (2653), `CLI` (1169), `Client` (1085), `Protocol` (356),
+  `ProxyPool` (614), `Resident` (1206), `VisionSpectator` (801).
 
 Тесты (22): `account-region`, `auto-update`, `battle`, `battle-codec`, `brawltv`, `brawltv-spectator`,
 `candidates`, `connect`, `connect-cli`, `errors`, `errors-integration`, `fleet`, `integration-cli`,
 `integration-login`, `license-pool`, `license-pool-client`, `license-update`, `profile-social`,
 `proxy`, `recommended-clubs`, `resident`, `tui`.
 
-Снято в раунде 4 (8 файлов, 45 → 37): `lib/Decode`, `lib/Spectate`, `utils/LicensePoolClient`,
-`tools/check-accounts`, `tools/create-many`, `tools/license-pool`, `tools/proxy-race-run`,
-`tools/proxy-watch` (верхнеуровневый код обёрнут в `function main() { ... } main();` — снят TS1108).
-Исправления: `Record<string, any>` для опций/результатов/`meta.entries`, `finish(reason, error = undefined)`,
-`new Promise<void>`/`new Promise<any>`, `Object.entries(... as any[])`, `arg(name, fallback = undefined)`.
+Снято в раунде 5 (6 файлов, 37 → 31): `lib/Connect`, `Messaging/Messaging`, `TUI`,
+`lib/resp/script_diff`, `lib/resp/script_watch`, `lib/resp/fast_vm_sym2`. Правки: `new Promise<void>`,
+`Record<string, any>` для `headers/params/report/diff/queue`, `PropertyDescriptor` для дескрипторов
+`Object.defineProperty`, дефолты `makeFrame(..., argv = [], ...)`/`runFrame(fr, opts = {})`,
+`connectAccount(file, name = undefined)`, `done(v, e = undefined)`, поля класса `App`
+(`logs`, `languageInfo`, `uiLanguage`).
 `tsconfig.json` не менялся: `strict: true` с ослабленными `noImplicitAny`/`strictNullChecks`/
 `useUnknownInCatchVariables`/`strictPropertyInitialization`/`strictFunctionTypes`/`noImplicitThis`.
 
@@ -72,13 +70,13 @@ Production (15):
 cd ~/nulls-060-ts && grep -rl "// @ts-nocheck" --include='*.ts' lib utils Crypto Messaging DataStream tools tests TUI.ts Program.ts | sort
 ```
 
-### Полностью проверяемые модули (без `@ts-nocheck`, 135 файлов)
+### Полностью проверяемые модули (без `@ts-nocheck`, 141 файл)
 
 - `Program.ts` + `types/globals.d.ts`;
 - `DataStream/` (2): `ByteStream`, `Queue`;
 - `Crypto/` (7 из 8): `AndroidChallengeBridge`, `ModernCrypto`, `NaClV3`, `NativeCryptoPrimitives`,
   `Nonce`, `NullsCrypto`, `PepperCrypto`;
-- `Messaging/` (15 из 16): `LogicLaserMessageFactory`, `challengeWorker`, `Messages/Client/*`
+- `Messaging/` (16 из 16): `Messaging` проверен; `LogicLaserMessageFactory`, `challengeWorker`, `Messages/Client/*`
   (AddFriend, ChangeName, ClientHello, Login, ModernClientHello, ModernLogin, SetAge, StartSpectate),
   `Messages/Server/*` (HomeReady, LoginFailed, LoginOk, ServerHello, SimpleStatus);
 - `lib/` (29 из 41): `Decode`, `Spectate` добавлены; всего: `AccountLanguage`, `AccountLock`, `Accounts`, `Args`, `BattleController`,
