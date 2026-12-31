@@ -16,6 +16,7 @@ const COPIES = [
   'lib/Store.js',
   'lib/Errors.js',
   'lib/i18n.js',
+  'lib/AccountLanguage.js',
   'utils/TagCodec.js',
   'lib/locales/ru.json',
   'lib/locales/en.json',
