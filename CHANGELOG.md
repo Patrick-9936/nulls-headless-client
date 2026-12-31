@@ -89,6 +89,19 @@
   - Фикстура `tests/fixtures/recommended-clubs.bin` обновлена живым ответом 24304
     (50 клубов), добавлена `club-info-v70-live.bin`; тесты `recommended-clubs` и
     `resident` дополнены.
+- **Аудит клиента (локальные фиксы + документация):**
+  - `team-event` (14362) v70.877: 5 полей (`event, slot, modifier, bool flag, VInt extra`),
+    `--flag false|0|no|off` кодируется как `false`; `level-up-brawler` — то же для bool.
+  - `tools/brawler-setup.js`: валидация `--brawler` через `Protocol.brawlerIndex`
+    (имя/`16:N`/число), понятные русские ошибки, добавлен `--level-up` (520);
+    `docs/native/14362-v70.877.txt` — раскладка из `libg.so`.
+  - `lib/AccountLock.js`: live-lock того же PID не считается устаревшим.
+  - `lib/CandidateRunner.js`: подготовка при ошибке оставляет `idle`, `requesting`
+    в watchdog, ошибка matchmake после `cycle.begin()` не сбрасывает резерв gate.
+  - `Messaging/`, `TUI`, `lib/{Actions,Client,CLI,Fleet,Resident,Proxy*,Battle*,Spectate*,VisionState}`,
+    `tools/` — исправления реконнекта, ошибок, парсинга, очистка `utils/ProcessMatch.js`;
+    обновлены `docs/COMMANDS.md`, `docs/REQUESTS.md`, `docs/RESIDENT.md`, `docs/features.json`,
+    `docs/protocol-evidence.json`, локали; добавлен план TS-миграции `docs/TYPESCRIPT-MIGRATION.md`.
 
 ## [0.5.9] — 2026-12-31
 
