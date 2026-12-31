@@ -8,13 +8,70 @@
 // `NativeFunction` emulates simple ARM64 leaf functions (e.g. libg+0xbc050c:
 //   mov w0, #0x2774 ; ret -> 10100) by decoding libg.so instructions from those bytes.
 const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const vm = require('node:vm');
 const { parentPort, workerData } = require('node:worker_threads');
 
 const EXEC_TIMEOUT_MS = 1000;
 const LIBG_SIZE = 0x1570000;
+const BSS_OVERLAY_FORMAT = 'nulls-libg-bss-v1';
 const code = String(workerData && workerData.code != null ? workerData.code : '');
+
+function notifyWarning(message) {
+  try {
+    parentPort.postMessage({ type: 'warning', message: String(message) });
+  } catch {}
+}
+
+function bssMetaPathFor(bssPath) {
+  if (/[\\/]libg-bss\.bin\.gz$/.test(bssPath)) return path.join(path.dirname(bssPath), 'libg-bss.json');
+  if (/\.gz$/i.test(bssPath)) return bssPath.replace(/\.gz$/i, '.json');
+  return bssPath + '.json';
+}
+
+function sha256File(filePath) {
+  let fd = null;
+  try {
+    fd = fs.openSync(filePath, 'r');
+    const hash = crypto.createHash('sha256');
+    const buf = Buffer.allocUnsafe(1024 * 1024);
+    let pos = 0;
+    while (true) {
+      const n = fs.readSync(fd, buf, 0, buf.length, pos);
+      if (!(n > 0)) break;
+      hash.update(buf.subarray(0, n));
+      pos += n;
+    }
+    return hash.digest('hex');
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+const diagSeen = new Set();
+function reportNativeDiag(info) {
+  try {
+    const pc = Number(info && info.pc) || 0;
+    const inst = Number(info && info.inst) >>> 0;
+    const reason = String((info && info.reason) || 'unsupported-instruction');
+    const extra = String((info && info.extra) || '');
+    const key = `${pc}:${inst}:${reason}`;
+    if (diagSeen.has(key)) return;
+    if (diagSeen.size >= 256) diagSeen.clear();
+    diagSeen.add(key);
+    const opcode = '0x' + inst.toString(16).padStart(8, '0');
+    const addr = '0x' + (pc >>> 0).toString(16);
+    notifyWarning(`[native] ${reason} at libg+${addr} opcode ${opcode}${extra ? ' (' + extra + ')' : ''}`);
+  } catch {}
+}
 
 const BOOTSTRAP = `
   globalThis.__outbox = [];
@@ -27,6 +84,8 @@ const BOOTSTRAP = `
   // STUBS matching the real Wildcat/Frida surface used by server-supplied code.
   (() => {
     const readLibgRaw = globalThis.__readLibg;
+    const reportNativeDiag =
+      typeof globalThis.__reportNativeDiag === 'function' ? globalThis.__reportNativeDiag : () => {};
     const LIBG_BASE = 0x70000000;
     const LIBC_BASE = 0x74000000;
     const LIBG_SIZE = 0x1570000;
@@ -192,17 +251,12 @@ const BOOTSTRAP = `
     // Our emulated module image is data/libg.so (ARM64), so always take the arm64 branch.
     const archSelect = (arm64Value, armv7Value) => arm64Value;
 
-    const setReg = (x, rd, value, sf) => {
-      if (rd === 31) return;
-      x[rd] = sf ? (value & MASK64) : (value & MASK32);
-    };
-    const getReg = (x, rn, sf) => {
-      if (rn === 31) return 0n;
-      return sf ? x[rn] : (x[rn] & MASK32);
-    };
-
-    // Minimal ARM64 leaf-function emulator for NativeFunction: movz/movn/movk,
-    // add/sub (imm and shifted reg), logical shifted reg, madd/msub, ret, hints.
+    // Minimal ARM64 interpreter for NativeFunction. Covers leaf arithmetic/loads,
+    // PC-relative literals (LDR literal, ADR/ADRP), simple branches/calls
+    // (b/bl/b.cond/cbz/cbnz/tbz/tbnz/ret/br/blr) and stack prologues (ldr/str,
+    // ldp/stp with offset/pre/post index). Unsupported instructions are reported
+    // through the host diagnostic hook (address + opcode) and deterministically
+    // return 0 instead of crashing the sandbox.
     const emulateArm64 = (offset, args, retType, argTypes) => {
       const x = new Array(31).fill(0n);
       const types = Array.isArray(argTypes) ? argTypes : [];
@@ -215,7 +269,9 @@ const BOOTSTRAP = `
           if (typeof v === 'bigint') bi = v;
           else if (typeof v === 'object' && v !== null) bi = BigInt(Math.trunc(Number(v)));
           else bi = BigInt(Math.trunc(Number(v) || 0));
-        } catch { bi = 0n; }
+        } catch {
+          bi = 0n;
+        }
         if (t === 'int' || t === 'int32' || t === 'uint' || t === 'uint32' || t === 'bool' || t === 'boolean') {
           bi = BigInt.asUintN(32, bi);
         } else {
@@ -223,16 +279,297 @@ const BOOTSTRAP = `
         }
         x[i] = bi;
       }
+      let sp = 0x000000007ff00000n;
+      const getR = (rn, sf, allowSp) => {
+        if (rn === 31) return allowSp ? (sf ? sp : sp & MASK32) : 0n;
+        return sf ? x[rn] : x[rn] & MASK32;
+      };
+      const setR = (rd, value, sf, allowSp) => {
+        const v = sf ? value & MASK64 : value & MASK32;
+        if (rd === 31) {
+          if (allowSp) sp = sf ? v : v & MASK64;
+          return;
+        }
+        x[rd] = v;
+      };
+      const signExtend = (v, bits) => {
+        const mod = 1n << BigInt(bits);
+        const u = ((BigInt(v) % mod) + mod) % mod;
+        return u >= mod >> 1n ? u - mod : u;
+      };
+      let fN = false;
+      let fZ = false;
+      let fC = false;
+      let fV = false;
+      const setFlagsAddSub = (a, b, isSub, sf) => {
+        const bits = sf ? 64 : 32;
+        const mod = 1n << BigInt(bits);
+        const mask = mod - 1n;
+        const ua = a & mask;
+        const ub = b & mask;
+        let res;
+        if (!isSub) {
+          res = ua + ub;
+          fC = res > mask;
+          const sa = BigInt.asIntN(bits, ua);
+          const sb = BigInt.asIntN(bits, ub);
+          const sr = BigInt.asIntN(bits, res & mask);
+          fV = sa >= 0n === sb >= 0n && sr >= 0n !== sa >= 0n;
+        } else {
+          res = ua - ub;
+          fC = ua >= ub;
+          const sa = BigInt.asIntN(bits, ua);
+          const sb = BigInt.asIntN(bits, ub);
+          const sr = BigInt.asIntN(bits, res & mask);
+          fV = sa >= 0n !== sb >= 0n && sr >= 0n !== sa >= 0n;
+        }
+        const r = res & mask;
+        fN = ((r >> BigInt(bits - 1)) & 1n) === 1n;
+        fZ = r === 0n;
+        return r;
+      };
+      const setFlagsLogical = (res, sf) => {
+        const bits = sf ? 64 : 32;
+        const r = res & ((1n << BigInt(bits)) - 1n);
+        fN = ((r >> BigInt(bits - 1)) & 1n) === 1n;
+        fZ = r === 0n;
+        fC = false;
+        fV = false;
+      };
+      const condTrue = (cond) => {
+        switch (cond & 0xf) {
+          case 0:
+            return fZ;
+          case 1:
+            return !fZ;
+          case 2:
+            return fC;
+          case 3:
+            return !fC;
+          case 4:
+            return fN;
+          case 5:
+            return !fN;
+          case 6:
+            return fV;
+          case 7:
+            return !fV;
+          case 8:
+            return fC && !fZ;
+          case 9:
+            return !fC || fZ;
+          case 10:
+            return fN === fV;
+          case 11:
+            return fN !== fV;
+          case 12:
+            return !fZ && fN === fV;
+          case 13:
+            return fZ || fN !== fV;
+          case 14:
+            return true;
+          default:
+            return false;
+        }
+      };
+      let diagCount = 0;
+      const diag = (reason, atPc, inst, extra) => {
+        if (diagCount >= 4) return;
+        diagCount++;
+        try {
+          reportNativeDiag({ pc: atPc, inst: inst >>> 0, reason, extra: extra || '' });
+        } catch {}
+      };
+      const normalizeTarget = (value) => {
+        let n = Number(value & MASK64);
+        if (n >= LIBG_BASE && n < LIBG_BASE + LIBG_SIZE) n -= LIBG_BASE;
+        return n;
+      };
+      const loadMem = (addr, size, signed) => {
+        const n = Number(addr & MASK64);
+        if (!Number.isFinite(n)) return 0n;
+        if (n >= LIBG_BASE && n < LIBG_BASE + LIBG_SIZE) {
+          const b = readBytes(n - LIBG_BASE, size);
+          let v = 0n;
+          for (let i = size - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i] & 0xff);
+          return signed ? BigInt.asIntN(size * 8, v) : v;
+        }
+        let v = 0n;
+        for (let i = size - 1; i >= 0; i--) v = (v << 8n) | BigInt(scratchReadByte(n + i));
+        return signed ? BigInt.asIntN(size * 8, v) : v;
+      };
+      const storeMem = (addr, size, value) => {
+        const n = Number(addr & MASK64);
+        if (!Number.isFinite(n) || (n >= LIBG_BASE && n < LIBG_BASE + LIBG_SIZE)) return;
+        let v = value & MASK64;
+        for (let i = 0; i < size; i++) {
+          scratch.set(n + i, Number(v & 0xffn));
+          v >>= 8n;
+        }
+      };
+      const doLoadStore = (sizeCode, opc, rt, addr) => {
+        const size = 1 << sizeCode;
+        if (opc === 0) {
+          storeMem(addr, size, getR(rt, sizeCode === 3, false));
+          return;
+        }
+        if (sizeCode === 3) {
+          if (opc === 1) setR(rt, loadMem(addr, 8, false), true, false);
+          return; // opc=2 PRFM / reserved: no-op
+        }
+        if (opc === 1) {
+          setR(rt, loadMem(addr, size, false), false, false);
+          return;
+        }
+        if (opc === 2) {
+          setR(rt, loadMem(addr, size, true), true, false);
+          return;
+        }
+        if (size < 4) setR(rt, loadMem(addr, size, true), false, false);
+      };
+      const MAX_STEPS = 4096;
+      const MAX_CALL_DEPTH = 16;
+      const callStack = [];
       let pc = Number(offset) || 0;
       let returned = false;
-      for (let step = 0; step < 128; step++) {
-        const inst = readWord(pc);
-        if (inst === 0) break;
-        if (inst === 0xd65f03c0 || (inst & 0xfffffc1f) === 0xd65f0000) {
-          returned = true;
+      let step = 0;
+      for (; step < MAX_STEPS; step++) {
+        if (pc < 0 || pc + 4 > LIBG_SIZE || (pc & 3) !== 0) {
+          diag('pc-out-of-range', pc, 0, 'pc=0x' + (pc >>> 0).toString(16));
           break;
         }
-        if ((inst & 0xffff0000) === 0xd5030000) { pc += 4; continue; } // nop/bti/hint/barrier
+        const inst = readWord(pc) >>> 0;
+        if (inst === 0) break; // unmapped/zero word: deterministic 0 (leaf-stop)
+        if (((inst & 0xfffffc1f) >>> 0) === 0xd65f0000) {
+          // RET Xn
+          const rn = (inst >>> 5) & 31;
+          if (rn === 30 && callStack.length) {
+            pc = callStack.pop();
+            continue;
+          }
+          if (rn === 30) {
+            returned = true;
+            break;
+          }
+          const target = normalizeTarget(x[rn]);
+          if (!Number.isSafeInteger(target) || target < 0 || target + 4 > LIBG_SIZE) {
+            returned = true;
+            break;
+          }
+          pc = target;
+          continue;
+        }
+        if (((inst & 0xffff0000) >>> 0) === 0xd5030000) {
+          pc += 4;
+          continue;
+        } // nop/bti/hint/barrier
+
+        // Unconditional branch B / BL.
+        if ((inst & 0x7c000000) === 0x14000000) {
+          const isBl = (inst >>> 31) & 1;
+          const target = pc + Number(signExtend(inst & 0x03ffffff, 26)) * 4;
+          if (isBl) {
+            if (callStack.length >= MAX_CALL_DEPTH) {
+              diag('call-depth-exceeded', pc, inst);
+              break;
+            }
+            x[30] = BigInt(pc + 4);
+            callStack.push(pc + 4);
+          }
+          pc = target;
+          continue;
+        }
+
+        // Conditional branch B.cond.
+        if (((inst & 0xff000010) >>> 0) === 0x54000000) {
+          const cond = inst & 0xf;
+          const imm = Number(signExtend((inst >>> 5) & 0x7ffff, 19)) * 4;
+          pc = condTrue(cond) ? pc + imm : pc + 4;
+          continue;
+        }
+
+        // CBZ / CBNZ.
+        if ((inst & 0x7e000000) === 0x34000000) {
+          const sf = (inst >>> 31) & 1;
+          const op = (inst >>> 24) & 1;
+          const rt = inst & 31;
+          const imm = Number(signExtend((inst >>> 5) & 0x7ffff, 19)) * 4;
+          const val = getR(rt, sf, false);
+          const take = op ? val !== 0n : val === 0n;
+          pc = take ? pc + imm : pc + 4;
+          continue;
+        }
+
+        // TBZ / TBNZ.
+        if ((inst & 0x7e000000) === 0x36000000) {
+          const op = (inst >>> 24) & 1;
+          const b5 = (inst >>> 31) & 1;
+          const b40 = (inst >>> 19) & 31;
+          const bit = b5 * 32 + b40;
+          const rt = inst & 31;
+          const imm = Number(signExtend((inst >>> 5) & 0x3fff, 14)) * 4;
+          const val = getR(rt, true, false);
+          const isOne = ((val >> BigInt(bit)) & 1n) === 1n;
+          pc = (op ? isOne : !isOne) ? pc + imm : pc + 4;
+          continue;
+        }
+
+        // BR / BLR Xn.
+        if (((inst & 0xfffffc1f) >>> 0) === 0xd61f0000 || ((inst & 0xfffffc1f) >>> 0) === 0xd63f0000) {
+          const isLink = ((inst & 0xfffffc1f) >>> 0) === 0xd63f0000;
+          const rn = (inst >>> 5) & 31;
+          const target = normalizeTarget(x[rn]);
+          if (isLink) {
+            if (callStack.length >= MAX_CALL_DEPTH) {
+              diag('call-depth-exceeded', pc, inst);
+              break;
+            }
+            x[30] = BigInt(pc + 4);
+            callStack.push(pc + 4);
+          }
+          if (!Number.isSafeInteger(target) || target < 0 || target + 4 > LIBG_SIZE) {
+            diag('bad-branch-target', pc, inst, 'target=0x' + (target >>> 0).toString(16));
+            break;
+          }
+          pc = target;
+          continue;
+        }
+
+        // LDR literal (32/64-bit, LDRSW).
+        if ((inst & 0x3f000000) === 0x18000000) {
+          const opc = (inst >>> 30) & 3;
+          const rt = inst & 31;
+          const imm = Number(signExtend((inst >>> 5) & 0x7ffff, 19)) * 4;
+          const targetRva = pc + imm;
+          if (opc === 3) {
+            diag('unsupported-ldr-literal', pc, inst);
+            break;
+          }
+          if (targetRva < 0 || targetRva + 8 > LIBG_SIZE) {
+            diag('literal-out-of-range', pc, inst, 'target=0x' + (targetRva >>> 0).toString(16));
+            break;
+          }
+          const addr = BigInt(LIBG_BASE + targetRva);
+          if (opc === 0) setR(rt, loadMem(addr, 4, false), false, false);
+          else if (opc === 1) setR(rt, loadMem(addr, 8, false), true, false);
+          else setR(rt, loadMem(addr, 4, true), true, false);
+          pc += 4;
+          continue;
+        }
+
+        // ADR / ADRP (PC-relative address; result is an absolute libg address).
+        if ((inst & 0x1f000000) === 0x10000000) {
+          const isPage = (inst >>> 31) & 1;
+          const immlo = (inst >>> 29) & 3;
+          const immhi = (inst >>> 5) & 0x7ffff;
+          const immRaw = signExtend((immhi << 2) | immlo, 21);
+          const imm = isPage ? immRaw << 12n : immRaw;
+          const rd = inst & 31;
+          const base = isPage ? pc & ~0xfff : pc;
+          setR(rd, BigInt(LIBG_BASE + base) + imm, true, false);
+          pc += 4;
+          continue;
+        }
 
         // Wide immediate move: MOVZ/MOVN/MOVK (32/64-bit).
         if (((inst >>> 23) & 0x3f) === 0x25) {
@@ -242,27 +579,34 @@ const BOOTSTRAP = `
           const imm16 = (inst >>> 5) & 0xffff;
           const rd = inst & 31;
           const shift = BigInt(hw * 16);
-          if (opc === 2) setReg(x, rd, BigInt(imm16) << shift, sf);
-          else if (opc === 0) setReg(x, rd, ~(BigInt(imm16) << shift), sf);
+          if (opc === 2) setR(rd, BigInt(imm16) << shift, sf, false);
+          else if (opc === 0) setR(rd, ~(BigInt(imm16) << shift), sf, false);
           else if (opc === 3) {
-            const cur = getReg(x, rd, sf);
+            const cur = getR(rd, sf, false);
             const mask = ~(0xffffn << shift) & (sf ? MASK64 : MASK32);
-            setReg(x, rd, (cur & mask) | (BigInt(imm16) << shift), sf);
-          } else break;
+            setR(rd, (cur & mask) | (BigInt(imm16) << shift), sf, false);
+          } else {
+            diag('unsupported-move-wide', pc, inst);
+            break;
+          }
           pc += 4;
           continue;
         }
 
-        // ADD/SUB immediate.
+        // ADD/SUB immediate (includes CMP/CMN aliases; S sets flags; Rd/SP rules).
         if ((inst & 0x1f000000) === 0x11000000) {
           const sf = (inst >>> 31) & 1;
           const isSub = ((inst >>> 30) & 1) === 1;
-          const sh = ((inst >>> 22) & 1) ? 12n : 0n;
+          const setFlags = ((inst >>> 29) & 1) === 1;
+          const sh = (inst >>> 22) & 1 ? 12n : 0n;
           const imm = BigInt((inst >>> 10) & 0xfff) << sh;
           const rn = (inst >>> 5) & 31;
           const rd = inst & 31;
-          const a = getReg(x, rn, sf);
-          setReg(x, rd, isSub ? a - imm : a + imm, sf);
+          const a = getR(rn, sf, true);
+          let res;
+          if (setFlags) res = setFlagsAddSub(a, imm, isSub, sf);
+          else res = isSub ? a - imm : a + imm;
+          setR(rd, res, sf, !setFlags);
           pc += 4;
           continue;
         }
@@ -271,18 +615,24 @@ const BOOTSTRAP = `
         if ((inst & 0x1f000000) === 0x0b000000) {
           const sf = (inst >>> 31) & 1;
           const isSub = ((inst >>> 30) & 1) === 1;
+          const setFlags = ((inst >>> 29) & 1) === 1;
           const shiftType = (inst >>> 22) & 3;
           const rm = (inst >>> 16) & 31;
           const imm6 = (inst >>> 10) & 63;
           const rn = (inst >>> 5) & 31;
           const rd = inst & 31;
-          let b = getReg(x, rm, sf);
-          if (shiftType === 0) b = b << BigInt(imm6);
+          const bits = sf ? 64 : 32;
+          const mask = (1n << BigInt(bits)) - 1n;
+          let b = getR(rm, sf, false);
+          if (shiftType === 0) b = (b << BigInt(imm6)) & mask;
           else if (shiftType === 1) b = b >> BigInt(imm6);
-          else if (shiftType === 2) b = BigInt.asIntN(sf ? 64 : 32, b) >> BigInt(imm6);
-          else break;
-          const a = getReg(x, rn, sf);
-          setReg(x, rd, isSub ? a - b : a + b, sf);
+          else if (shiftType === 2) b = BigInt.asIntN(bits, b) >> BigInt(imm6) & mask;
+          else b = ((b >> BigInt(imm6)) | (b << BigInt(bits - imm6))) & mask;
+          const a = getR(rn, sf, false);
+          let res;
+          if (setFlags) res = setFlagsAddSub(a, b, isSub, sf);
+          else res = isSub ? a - b : a + b;
+          setR(rd, res, sf, false);
           pc += 4;
           continue;
         }
@@ -295,14 +645,14 @@ const BOOTSTRAP = `
           const ra = (inst >>> 10) & 31;
           const rn = (inst >>> 5) & 31;
           const rd = inst & 31;
-          const prod = getReg(x, rn, sf) * getReg(x, rm, sf);
-          const acc = getReg(x, ra, sf);
-          setReg(x, rd, o0 ? acc - prod : acc + prod, sf);
+          const prod = getR(rn, sf, false) * getR(rm, sf, false);
+          const acc = getR(ra, sf, false);
+          setR(rd, o0 ? acc - prod : acc + prod, sf, false);
           pc += 4;
           continue;
         }
 
-        // Logical shifted register (AND/BIC/ORR/ORN/EOR/EON; covers MOV reg alias).
+        // Logical shifted register (AND/BIC/ORR/ORN/EOR/EON/ANDS; MOV reg alias).
         if ((inst & 0x1f000000) === 0x0a000000) {
           const sf = (inst >>> 31) & 1;
           const opc = (inst >>> 29) & 3;
@@ -312,28 +662,93 @@ const BOOTSTRAP = `
           const imm6 = (inst >>> 10) & 63;
           const rn = (inst >>> 5) & 31;
           const rd = inst & 31;
-          const a = getReg(x, rn, sf);
-          let b = getReg(x, rm, sf);
-          if (shiftType === 0) b = b << BigInt(imm6);
+          const bits = sf ? 64 : 32;
+          const mask = (1n << BigInt(bits)) - 1n;
+          const a = getR(rn, sf, false);
+          let b = getR(rm, sf, false);
+          if (shiftType === 0) b = (b << BigInt(imm6)) & mask;
           else if (shiftType === 1) b = b >> BigInt(imm6);
-          else if (shiftType === 2) b = BigInt.asIntN(sf ? 64 : 32, b) >> BigInt(imm6);
-          else break;
-          if (invert) b = ~b;
+          else if (shiftType === 2) b = (BigInt.asIntN(bits, b) >> BigInt(imm6)) & mask;
+          else b = ((b >> BigInt(imm6)) | (b << BigInt(bits - imm6))) & mask;
+          if (invert) b = ~b & mask;
           let res;
           if (opc === 0) res = a & b;
           else if (opc === 1) res = a | b;
           else if (opc === 2) res = a ^ b;
-          else break;
-          setReg(x, rd, res, sf);
+          else res = a & b;
+          if (opc === 3) setFlagsLogical(res, sf);
+          setR(rd, res, sf, false);
           pc += 4;
           continue;
         }
 
+        // LDR/STR unsigned immediate offset.
+        if ((inst & 0x3b000000) === 0x39000000) {
+          const sizeCode = (inst >>> 30) & 3;
+          const opc = (inst >>> 22) & 3;
+          const imm12 = (inst >>> 10) & 0xfff;
+          const rn = (inst >>> 5) & 31;
+          const rt = inst & 31;
+          const offset = BigInt(imm12 << sizeCode);
+          const addr = getR(rn, true, true) + offset;
+          doLoadStore(sizeCode, opc, rt, addr);
+          pc += 4;
+          continue;
+        }
+
+        // LDUR/STUR (unscaled), pre-index and post-index single register.
+        if ((inst & 0x3b200000) === 0x38000000 && ((inst >>> 10) & 3) !== 2) {
+          const sizeCode = (inst >>> 30) & 3;
+          const opc = (inst >>> 22) & 3;
+          const imm9 = signExtend((inst >>> 12) & 0x1ff, 9);
+          const mode = (inst >>> 10) & 3;
+          const rn = (inst >>> 5) & 31;
+          const rt = inst & 31;
+          const base = getR(rn, true, true);
+          const addr = mode === 1 ? base : base + imm9;
+          doLoadStore(sizeCode, opc, rt, addr);
+          if (mode === 1 || mode === 3) setR(rn, base + imm9, true, true);
+          pc += 4;
+          continue;
+        }
+
+        // LDP/STP (integer, offset/pre/post index).
+        if ((inst & 0x3a000000) === 0x28000000 && ((inst >>> 26) & 1) === 0) {
+          const opc = (inst >>> 30) & 3;
+          if (opc === 0 || opc === 2) {
+            const sf = opc === 2;
+            const isLoad = (inst >>> 22) & 1;
+            const mode = (inst >>> 23) & 3;
+            if (mode === 0 || mode === 1 || mode === 2 || mode === 3) {
+              const scale = sf ? 8 : 4;
+              const imm7 = signExtend((inst >>> 15) & 0x7f, 7);
+              const rt2 = (inst >>> 10) & 31;
+              const rn = (inst >>> 5) & 31;
+              const rt = inst & 31;
+              const base = getR(rn, true, true);
+              const offset = imm7 * BigInt(scale);
+              const addr = mode === 1 ? base : base + offset;
+              if (isLoad) {
+                setR(rt, loadMem(addr, scale, false), sf, false);
+                setR(rt2, loadMem(addr + BigInt(scale), scale, false), sf, false);
+              } else {
+                storeMem(addr, scale, getR(rt, sf, false));
+                storeMem(addr + BigInt(scale), scale, getR(rt2, sf, false));
+              }
+              if (mode === 1 || mode === 3) setR(rn, base + offset, true, true);
+              pc += 4;
+              continue;
+            }
+          }
+        }
+
+        diag('unsupported-instruction', pc, inst);
         break; // unsupported instruction -> deterministic 0
       }
+      if (!returned && step >= MAX_STEPS) diag('step-budget-exceeded', pc, readWord(pc) >>> 0);
       if (!returned) return 0;
       const raw = x[0];
-      const rt = String(retType || 'int').toLowerCase().replace(/\\s+/g, ' ');
+      const rt = String(retType || 'int').toLowerCase().replace(/\s+/g, ' ');
       if (rt === 'void') return undefined;
       if (rt === 'int' || rt === 'int32' || rt === 'ssize_t') return Number(BigInt.asIntN(32, raw));
       if (rt === 'uint' || rt === 'uint32' || rt === 'size_t') return Number(BigInt.asUintN(32, raw));
@@ -443,33 +858,38 @@ const BOOTSTRAP = `
     globalThis.$bindings = () => bindings;
     // Drop the host reader after it is captured by the sandbox closures.
     try { delete globalThis.__readLibg; } catch {}
+    try {
+      delete globalThis.__reportNativeDiag;
+    } catch {}
   })();
 `;
 
 // libg.so PT_LOAD segments are not all identity-mapped above the first segment, and the
 // image has a runtime-initialized .bss whose small-integer globals the server challenge
-// code reads via `libg.base.add(off).readU32()`. Load the ELF once, translate RVA through
-// PT_LOAD headers, and overlay deterministic BSS values captured from real v70.877 dumps.
-function buildLibgReader(libgPath, bssPath) {
-  // Do not read the whole 22 MB libg.so into the worker heap: keep an fd and read
-  // only the small ranges the challenge code actually probes (page cache is shared
-  // by the OS). The worker still answers reads at any RVA through PT_LOAD headers.
-  let fd = null;
+// code reads via `libg.base.add(off).readU32()`. Translate RVA through PT_LOAD headers,
+// overlay deterministic BSS values captured from real v70.877 dumps, and refuse to apply
+// that overlay when libg.so's sha256/size does not match data/libg-bss.json.
+//
+// The worker deliberately holds NO long-lived fd: worker_threads share the process fd
+// table and hard-timeout terminate() never runs close(), so a persistent fd would leak.
+// Each uncached range is opened/read/closed in one call and memoized (a challenge probes
+// only a few hundred distinct ranges; page cache keeps the syscalls cheap).
+function buildLibgReader(libgPath, bssPath, libgMetaHint) {
   let fileSize = 0;
   try {
-    if (libgPath && fs.existsSync(libgPath)) {
-      fd = fs.openSync(libgPath, 'r');
-      fileSize = fs.fstatSync(fd).size;
-    }
+    if (libgPath && fs.existsSync(libgPath)) fileSize = fs.statSync(libgPath).size;
   } catch {
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-    }
-    fd = null;
     fileSize = 0;
   }
+  let libgSha256 = null;
+  if (fileSize > 0) {
+    const hintedSha =
+      libgMetaHint && typeof libgMetaHint.sha256 === 'string' ? libgMetaHint.sha256.toLowerCase() : null;
+    const hintedSize = libgMetaHint && Number(libgMetaHint.size);
+    if (hintedSha && hintedSize === fileSize) libgSha256 = hintedSha;
+    else libgSha256 = sha256File(libgPath);
+  }
+  const filePath = fileSize > 0 ? libgPath : null;
   const cache = new Map();
   const CACHE_MAX_ENTRIES = 4096;
   const CACHE_MAX_LEN = 4096;
@@ -481,8 +901,10 @@ function buildLibgReader(libgPath, bssPath) {
       if (hit) return hit;
     }
     const out = Buffer.alloc(len);
-    if (fd === null || len <= 0 || pos < 0 || pos >= fileSize) return out;
+    if (filePath === null || len <= 0 || pos < 0 || pos >= fileSize) return out;
+    let fd = null;
     try {
+      fd = fs.openSync(filePath, 'r');
       const want = Math.min(len, fileSize - pos);
       let done = 0;
       while (done < want) {
@@ -490,7 +912,14 @@ function buildLibgReader(libgPath, bssPath) {
         if (!(n > 0)) break;
         done += n;
       }
-    } catch {}
+    } catch {
+    } finally {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd);
+        } catch {}
+      }
+    }
     if (key) {
       if (cache.size >= CACHE_MAX_ENTRIES) cache.clear();
       cache.set(key, out);
@@ -498,7 +927,7 @@ function buildLibgReader(libgPath, bssPath) {
     return out;
   };
   const segments = [];
-  if (fd !== null && fileSize >= 64) {
+  if (filePath !== null && fileSize >= 64) {
     const ident = readFileBytes(0, 64);
     if (ident[0] === 0x7f && ident[1] === 0x45 && ident[2] === 0x4c && ident[3] === 0x46 && ident[4] === 2) {
       try {
@@ -521,21 +950,75 @@ function buildLibgReader(libgPath, bssPath) {
       } catch {}
     }
   }
-  if (!segments.length && fd !== null) {
+  if (!segments.length && filePath !== null) {
     // Synthetic test stub / non-ELF fallback: file offset == RVA.
     segments.push({ off: 0, vaddr: 0, filesz: Math.min(fileSize, LIBG_SIZE) });
   }
   const overlay = new Map();
-  try {
-    if (bssPath && fs.existsSync(bssPath)) {
-      const raw = zlib.gunzipSync(fs.readFileSync(bssPath));
-      for (let i = 0; i + 8 <= raw.length; i += 8) {
-        const off = raw.readUInt32LE(i);
-        const val = raw.readUInt32LE(i + 4);
-        if (off + 4 <= LIBG_SIZE && val !== 0) overlay.set(off, val);
+  const overlayStatus = {
+    applied: false,
+    reason: 'no-overlay-path',
+    metaPath: null,
+    libgSha256: libgSha256 || null,
+    libgSize: fileSize || 0,
+    entries: 0,
+  };
+  if (bssPath) {
+    const metaPath = bssMetaPathFor(bssPath);
+    overlayStatus.metaPath = metaPath;
+    if (!fs.existsSync(bssPath)) {
+      overlayStatus.reason = 'overlay-file-missing';
+    } else if (!libgSha256 || fileSize <= 0) {
+      overlayStatus.reason = 'libg-missing-or-unreadable';
+    } else {
+      let meta = null;
+      try {
+        meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      } catch {}
+      if (!meta || typeof meta !== 'object') {
+        overlayStatus.reason = `metadata-missing-or-invalid:${metaPath}`;
+      } else if (meta.format !== BSS_OVERLAY_FORMAT) {
+        overlayStatus.reason = `metadata-format-mismatch:${meta.format}`;
+      } else if (String(meta.libgSha256 || '').toLowerCase() !== libgSha256) {
+        overlayStatus.reason =
+          `libg-sha256-mismatch: libg.so sha mismatch: expected ${meta.libgSha256 || '?'}` +
+          ` (${meta.libgVersion || 'unknown version'}), got ${libgSha256}; .bss overlay disabled`;
+      } else if (Number(meta.libgSize) !== fileSize) {
+        overlayStatus.reason = `libg-size-mismatch: libg.so=${fileSize}, overlay expects ${meta.libgSize}`;
+      } else if (
+        meta.overlaySha256 &&
+        String(meta.overlaySha256).toLowerCase() !== String(sha256File(bssPath) || '').toLowerCase()
+      ) {
+        overlayStatus.reason = `overlay-sha256-mismatch:${bssPath}`;
+      } else {
+        try {
+          const raw = zlib.gunzipSync(fs.readFileSync(bssPath));
+          if (raw.length % 8 !== 0) {
+            overlayStatus.reason = 'overlay-length-not-multiple-of-8';
+          } else if (meta.entryCount !== undefined && raw.length / 8 !== Number(meta.entryCount)) {
+            overlayStatus.reason = `overlay-entry-count-mismatch:${raw.length / 8}!=${meta.entryCount}`;
+          } else {
+            for (let i = 0; i + 8 <= raw.length; i += 8) {
+              const off = raw.readUInt32LE(i);
+              const val = raw.readUInt32LE(i + 4);
+              if (off + 4 <= LIBG_SIZE && val !== 0) overlay.set(off, val);
+            }
+            overlayStatus.applied = true;
+            overlayStatus.reason = 'ok';
+            overlayStatus.entries = overlay.size;
+          }
+        } catch (error) {
+          overlayStatus.reason = `overlay-read-failed:${(error && error.message) || error}`;
+        }
       }
     }
-  } catch {}
+    if (!overlayStatus.applied) {
+      notifyWarning(
+        `[bss-overlay] disabled: ${overlayStatus.reason}; capture a new runtime .bss dump for this libg.so` +
+          ` and update ${metaPath} (format ${BSS_OVERLAY_FORMAT})`,
+      );
+    }
+  }
   const segmentForByte = (rva) => {
     for (const seg of segments) {
       if (rva >= seg.vaddr && rva < seg.vaddr + seg.filesz) return seg;
@@ -566,14 +1049,9 @@ function buildLibgReader(libgPath, bssPath) {
     for (let i = 0; i < len; i++) out[i] = readByteAt(start + i);
     return out;
   };
+  reader.overlayStatus = overlayStatus;
   reader.close = () => {
     cache.clear();
-    if (fd !== null) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-      fd = null;
-    }
   };
   return reader;
 }
@@ -595,7 +1073,7 @@ function executeCode(request) {
   let context;
   try {
     context = vm.createContext(
-      { __readLibg: reader },
+      { __readLibg: reader, __reportNativeDiag: reportNativeDiag },
       {
         name: 'challenge-20108',
         codeGeneration: { strings: true, wasm: false },
@@ -650,7 +1128,7 @@ function executeCode(request) {
 
 function main() {
   if (workerData && workerData.persistent) {
-    reader = buildLibgReader(workerData.libgPath, workerData.bssPath);
+    reader = buildLibgReader(workerData.libgPath, workerData.bssPath, workerData.libgMeta);
     parentPort.on('message', (message) => {
       if (!message || typeof message !== 'object') return;
       if (message.type === 'execute') {
@@ -665,7 +1143,7 @@ function main() {
         } catch {}
       } else if (message.type === 'configure') {
         if (reader && typeof reader.close === 'function') reader.close();
-        reader = buildLibgReader(message.libgPath, message.bssPath);
+        reader = buildLibgReader(message.libgPath, message.bssPath, message.libgMeta);
         try {
           parentPort.postMessage({ id: message.id, ok: true, configured: true });
         } catch {}
@@ -673,7 +1151,11 @@ function main() {
     });
     return;
   }
-  reader = buildLibgReader(workerData && workerData.libgPath, workerData && workerData.bssPath);
+  reader = buildLibgReader(
+    workerData && workerData.libgPath,
+    workerData && workerData.bssPath,
+    workerData && workerData.libgMeta,
+  );
   finish(executeCode(workerData));
 }
 

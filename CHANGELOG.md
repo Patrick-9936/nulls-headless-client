@@ -1,5 +1,36 @@
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-31
+
+### Исправлено (закрытие рисков ревью issue #18)
+- **FD-утечка при hard-timeout 20108**: `Messaging/challengeWorker.js` больше не держит
+  долгоживущий `fd` на `data/libg.so` — каждый непрокешированный диапазон
+  открывается/читается/закрывается в одном вызове (`finally closeSync`) и кешируется;
+  `terminate()` на hard-timeout больше не может оставить открытый дескриптор. Замер:
+  холодный челлендж ~320 мс, тёплый ~13–15 мс. Тест
+  `tests/challenge-20108-hardening.test.js` (25 hard-timeout + 10 циклов `close()`,
+  контроль `/proc/self/fd`) — 3/3.
+- **.bss-оверлей привязан к `libg.so` v70.877**: добавлен `data/libg-bss.json`
+  (`format: nulls-libg-bss-v1`, `libgSha256`, `libgSize`, `overlaySha256`, `entryCount`);
+  воркер проверяет sha256/размер `libg.so`, sha256/размер/число записей оверлея и при
+  любом несовпадении **не применяет** оверлей, пишет явное предупреждение
+  (`[challenge] [bss-overlay] disabled: libg-sha256-mismatch: libg.so sha mismatch: expected ..., got ...`
+  и `workerWarning` в challenge-log) и продолжает работать без него. Формат
+  `data/libg-bss.bin.gz` не изменён; `data/libg-bss.json` входит в zip/бандл
+  (`tools/package_release.py` проверяет наличие и sha-пины).
+- **`NativeFunction` ARM64**: эмулятор расширен ветвлениями/вызовами
+  (`b/bl/b.cond/cbz/cbnz/tbz/tbnz/ret/br/blr`), PC-relative литералами и адресами
+  (`ldr literal`, `adr/adrp`), загрузками/сохранениями (`ldr/str/ldur/stur` pre/post),
+  парными `ldp/stp`, флагами NZCV; лимиты 4096 шагов / глубина вызовов 16. Неподдерживаемая
+  инструкция даёт диагностику с адресом и опкодом (`[challenge] [native] ... at libg+0x...`)
+  и детерминированный `0`, не ломая таймаут/песочницу.
+
+### Проверка
+- `tests/challenge-20108-hardening.test.js` 3/3 (25 hard-timeout + 10 циклов `close()`
+  без роста `/proc/self/fd`; sha-mismatch отключает оверлей и пишет warning; ветвления,
+  литералы, ADRP и диагностика неподдерживаемого опкода); `tests/challenge-20108.test.js`
+  10/10. Полный `npm test`, lint, check, self-test и `package_release.py --check` — в CI.
+
 ## [0.6.1] — 2026-12-31
 
 ### Исправлено

@@ -420,7 +420,43 @@ Issue #18 (`0.6.0: infinite 20108 challenge loop after LoginOk/Home`) воспр
 max 222 мс (было 230–6332 мс и 16 таймаутов). `tests/challenge-20108.test.js`: 10/10.
 
 **Ограничения.** Оверлей привязан к `libg.so` v70.877; значения, зависящие от
-конкретной сессии/кучи, в него не входят. Эмулятор `NativeFunction` по-прежнему
-поддерживает только простые leaf-функции ARM64 (без ветвлений/загрузок из памяти).
-Если сервер перейдёт к аттестации с хешированием памяти/проверкой загруженных модулей,
+конкретной сессии/кучи, в него не входят. Эмулятор `NativeFunction` поддерживает
+арифметику, ветвления/вызовы, литералы и базовые загрузки/сохранения (см. §8), но не
+весь AArch64 (SIMD/системные/bitfield-инструкции диагностируются и дают 0). Если
+сервер перейдёт к аттестации с хешированием памяти/проверкой загруженных модулей,
 полного соответствия всё ещё не будет.
+
+---
+
+## 8. Хардненинг после ревью issue #18 (31.12.2026, релиз 0.6.2)
+
+- **FD.** Воркер не держит долгоживущий `fd`: `readFileBytes` делает
+  `openSync`/`readSync`/`closeSync` (закрытие в `finally`) на каждый промах кеша,
+  кеш до 4096 диапазонов. `worker_threads` делят таблицу fd процесса, поэтому
+  `terminate()` при hard-timeout (когда `close()` в воркере не выполняется) больше
+  не оставляет утечек. Warm-ответ на `len=1438` — ~13–15 мс.
+- **Защита `.bss`-оверлея.** `data/libg-bss.json` (`format: nulls-libg-bss-v1`)
+  хранит `libgVersion: 70.877`, `libgSha256`
+  `239ff0cbdfb5a9003fdbe7c379f0eb2c9ec16bd4f32677ad61f18222fac7dda7`,
+  `libgSize: 22401968`, `overlaySha256`
+  `fe65821420bd00532fa282e6a17992a48ac228c5f891ce1ec9e67a1cf2ed20fd`,
+  `overlayRawBytes: 40136`, `entryCount: 5017`. Сам `data/libg-bss.bin.gz` не
+  изменён: gzip от последовательности пар `LE u32 RVA + LE u32 value` (8 байт на
+  запись, только ненулевые слова). При несовпадении sha256/размера `libg.so`, формата
+  метаданных, sha256/размера/числа записей оверлея оверлей **не применяется**;
+  воркер шлёт `type: 'warning'` → `Debugger.warn('[challenge] [bss-overlay] disabled: ...')`
+  и запись `workerWarning` в `.runtime/challenge-log.jsonl`, чтение продолжается по
+  файлу без оверлея. Для нового APK нужно снять новый runtime-дамп `.bss` и обновить
+  `libg-bss.bin.gz` + `libg-bss.json`.
+- **`NativeFunction`.** Поддерживаются: MOVZ/MOVN/MOVK, ADD/SUB (imm/shifted, S-флаги),
+  logical shifted (включая ANDS), MADD/MSUB, ветвления `b/bl/b.cond/cbz/cbnz/tbz/tbnz`,
+  `ret/br/blr`, PC-relative `ldr literal`/`adr/adrp`, `ldr/str` (unsigned imm и
+  unscaled/pre/post), `ldp/stp` (integer), hints. Ограничения: 4096 шагов, глубина
+  вызовов 16, нет SIMD/системных/bitfield-инструкций. На неподдерживаемой инструкции
+  эмулятор шлёт `[challenge] [native] unsupported-instruction at libg+0x... opcode 0x...`
+  (или `call-depth-exceeded`/`step-budget-exceeded`/`pc-out-of-range`) в `Debugger.warn`
+  и `workerWarning`, возвращает детерминированный `0` — песочница и таймауты не меняются.
+- **Тесты.** `tests/challenge-20108.test.js` — 10/10 без изменений;
+  `tests/challenge-20108-hardening.test.js` — 3/3 (25 hard-timeout + close-циклы без
+  роста `/proc/self/fd`; отключение оверлея при чужом sha256 и контрольный ответ `15`
+  при совпадающем; ветвления/литералы/ADRP/диагностика опкода).

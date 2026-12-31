@@ -142,6 +142,11 @@ def verify_zip(archive: Path, prefix: str, config: dict, license_path: Path, pro
         assert len(z.read(f'{prefix}/{license_path.as_posix()}')) >= 58
         assert json.loads(z.read(f'{prefix}/config.json'))['host'] == 'brawl.server.dnull.xyz'
         assert f'{prefix}/lib/Client.js' in names
+        assert f'{prefix}/data/libg.so' in names, 'vendored libg.so должен входить в бандл'
+        assert f'{prefix}/data/libg-bss.bin.gz' in names, 'libg-bss overlay должен входить в бандл'
+        assert f'{prefix}/data/libg-bss.json' in names, 'libg-bss.json metadata должен входить в бандл'
+        bss_meta = json.loads(z.read(f'{prefix}/data/libg-bss.json'))
+        assert bss_meta.get('libgSha256') and bss_meta.get('overlaySha256'), 'libg-bss.json должен пиннить sha256'
         # Из docs/ в бандле только рантайм-файлы: allowlist, без выдержек native.
         assert any(name.startswith(f'{prefix}/tests/') for name in names), 'tests/ должны входить: node Nulls.js --test'
         for doc in sorted(DOC_FILES):

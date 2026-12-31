@@ -105,6 +105,9 @@ test('payload: рантайм-docs по allowlist, тесты внутри, nati
     'data/brawlers.json',
     'data/regions.json',
     'data/maps.json',
+    'data/libg.so',
+    'data/libg-bss.bin.gz',
+    'data/libg-bss.json',
     'config.json',
   ]) {
     assert.ok(paths.includes(entry), `${entry} на месте`);

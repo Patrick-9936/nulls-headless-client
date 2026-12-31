@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('node:crypto');
 const { Worker } = require('node:worker_threads');
 const createMessageByType = require('./LogicLaserMessageFactory');
 const LegacyClientHelloMessage = require('./Messages/Client/ClientHelloMessage');
@@ -19,10 +20,47 @@ const CHALLENGE_WORKER = path.join(__dirname, 'challengeWorker.js');
 const TRIVIAL_ARITHMETIC = /^\s*return\s+\d+\s*(?:[+\-*/%]\s*\d+\s*)+;?\s*$/;
 
 // One shared sandbox worker per (libgPath, bssPath) per process. A persistent worker
-// holds its own V8 isolate and one lazy fd for libg.so; creating one per Client meant
-// 60 workers / >1 GB RSS per 60-bot attack. The worker is unref'd while idle and every
-// execute still gets a fresh vm context inside it (challengeWorker.js).
+// holds its own V8 isolate; creating one per Client meant 60 workers / >1 GB RSS per
+// 60-bot attack. The worker is unref'd while idle and every execute still gets a fresh
+// vm context inside it (challengeWorker.js). The worker holds no long-lived file
+// descriptors, so hard-timeout terminate() cannot leak an fd.
 const sharedChallengeWorkers = new Map();
+const libgMetaCache = new Map();
+
+function getLibgMeta(libgPath) {
+  try {
+    if (!libgPath) return { sha256: null, size: 0 };
+    const st = fs.statSync(libgPath);
+    const stamp = `${st.size}:${st.mtimeMs}`;
+    const cached = libgMetaCache.get(libgPath);
+    if (cached && cached.stamp === stamp) return cached.meta;
+    const hash = crypto.createHash('sha256');
+    const fd = fs.openSync(libgPath, 'r');
+    try {
+      const buf = Buffer.allocUnsafe(1024 * 1024);
+      let pos = 0;
+      while (true) {
+        const n = fs.readSync(fd, buf, 0, buf.length, pos);
+        if (!(n > 0)) break;
+        hash.update(buf.subarray(0, n));
+        pos += n;
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    const meta = { sha256: hash.digest('hex'), size: st.size };
+    libgMetaCache.set(libgPath, { stamp, meta });
+    return meta;
+  } catch {
+    return { sha256: null, size: 0 };
+  }
+}
+
+function challengeHardKillMs(config) {
+  const value = Number(config && config.challengeHardKillMs);
+  if (!Number.isFinite(value) || value <= 0) return CHALLENGE_HARD_KILL_MS;
+  return Math.min(600000, Math.max(10, Math.floor(value)));
+}
 
 function failChallengeEntry(entry, error, overrides) {
   if (sharedChallengeWorkers.get(entry.key) === entry) sharedChallengeWorkers.delete(entry.key);
@@ -40,15 +78,32 @@ function failChallengeEntry(entry, error, overrides) {
   } catch {}
 }
 
-function createChallengeEntry(key, libgPath, bssPath) {
+function createChallengeEntry(key, libgPath, bssPath, onWarning) {
   const worker = new Worker(CHALLENGE_WORKER, {
-    workerData: { persistent: true, libgPath, bssPath },
+    workerData: { persistent: true, libgPath, bssPath, libgMeta: getLibgMeta(libgPath) },
     resourceLimits: { maxOldGenerationSizeMb: 48, maxYoungGenerationSizeMb: 8, codeRangeSizeMb: 16 },
   });
-  const entry = { key, worker, pending: new Map(), seq: 0 };
+  const entry = {
+    key,
+    worker,
+    pending: new Map(),
+    seq: 0,
+    warn:
+      typeof onWarning === 'function'
+        ? onWarning
+        : (message) => {
+            try {
+              Debugger.warn(`[challenge] ${message}`);
+            } catch {}
+          },
+  };
   sharedChallengeWorkers.set(key, entry);
   worker.on('message', (message) => {
     if (!message || typeof message !== 'object') return;
+    if (message.type === 'warning') {
+      entry.warn(String(message.message || 'worker warning'));
+      return;
+    }
     const pending = entry.pending.get(message.id);
     if (!pending) return;
     entry.pending.delete(message.id);
@@ -168,6 +223,13 @@ class Messaging {
           : path.join(__dirname, '..', 'data', 'libg-bss.bin.gz'),
     };
   }
+  _warnChallengeWorker(message) {
+    const text = String(message || 'worker warning');
+    try {
+      Debugger.warn(`[challenge] ${text}`);
+    } catch {}
+    this.logChallenge({ event: 'workerWarning', message: text });
+  }
   _cancelChallengePending(error) {
     const message = (error && error.message) || String(error || 'cancelled');
     for (const [id, pending] of [...this._challengePending]) {
@@ -191,7 +253,7 @@ class Messaging {
     )
       return this._challengeEntry;
     let entry = sharedChallengeWorkers.get(key);
-    if (!entry) entry = createChallengeEntry(key, libgPath, bssPath);
+    if (!entry) entry = createChallengeEntry(key, libgPath, bssPath, (message) => this._warnChallengeWorker(message));
     this._challengeEntry = entry;
     return entry;
   }
@@ -206,6 +268,7 @@ class Messaging {
       }
       const id = ++entry.seq;
       const pending = { entry, owner: this, timer: null, resolve };
+      const hardKillMs = challengeHardKillMs(this.config);
       const timer = setTimeout(() => {
         if (entry.pending.get(id) !== pending) return;
         // Hard timeout means the shared worker itself is stuck (vm timeout should have
@@ -216,11 +279,11 @@ class Messaging {
           overrides.set(otherId, {
             ok: false,
             kind: otherId === id ? 'timeout' : 'execError',
-            error: otherId === id ? `hard timeout after ${CHALLENGE_HARD_KILL_MS}ms` : 'worker killed after timeout',
+            error: otherId === id ? `hard timeout after ${hardKillMs}ms` : 'worker killed after timeout',
           });
         }
-        failChallengeEntry(entry, new Error(`hard timeout after ${CHALLENGE_HARD_KILL_MS}ms`), overrides);
-      }, CHALLENGE_HARD_KILL_MS);
+        failChallengeEntry(entry, new Error(`hard timeout after ${hardKillMs}ms`), overrides);
+      }, hardKillMs);
       timer.unref?.();
       pending.timer = timer;
       entry.pending.set(id, pending);

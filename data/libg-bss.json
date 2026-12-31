@@ -1,0 +1,11 @@
+{
+  "format": "nulls-libg-bss-v1",
+  "description": "Deterministic non-zero .bss u32 overlay for data/libg.so. Sidecar validated before applying; on any mismatch the overlay is disabled with a warning. Binary format of libg-bss.bin.gz: gzip-compressed sequence of little-endian uint32 RVA + little-endian uint32 value pairs (8 bytes each), only non-zero words included.",
+  "libgVersion": "70.877",
+  "libgSha256": "239ff0cbdfb5a9003fdbe7c379f0eb2c9ec16bd4f32677ad61f18222fac7dda7",
+  "libgSize": 22401968,
+  "overlayFile": "libg-bss.bin.gz",
+  "overlaySha256": "fe65821420bd00532fa282e6a17992a48ac228c5f891ce1ec9e67a1cf2ed20fd",
+  "overlayRawBytes": 40136,
+  "entryCount": 5017
+}
